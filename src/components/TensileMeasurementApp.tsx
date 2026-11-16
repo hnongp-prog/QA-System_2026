@@ -325,6 +325,76 @@ const INITIAL_RECORDS: TensileRecord[] = [
   }
 ];
 
+const TENSILE_THAI_MONTHS = [
+  'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+  'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'
+];
+
+const TENSILE_EN_MONTHS = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+];
+
+const extractTensileDateParts = (r: TensileRecord): {
+  year: string;
+  month: string;
+  day: string;
+  sortMs: number;
+} => {
+  if (r.timestamp_raw) {
+    const ms = Date.parse(r.timestamp_raw);
+    if (!Number.isNaN(ms)) {
+      const d = new Date(ms);
+      return {
+        year: String(d.getFullYear()),
+        month: String(d.getMonth() + 1).padStart(2, '0'),
+        day: String(d.getDate()).padStart(2, '0'),
+        sortMs: ms
+      };
+    }
+  }
+
+  const candidates = [r.timestamp_raw, r.timestamp].filter(Boolean) as string[];
+  for (const raw of candidates) {
+    const s = String(raw).trim();
+    const ymd = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s,](\d{1,2}):(\d{1,2}))?/);
+    if (ymd) {
+      let yr = parseInt(ymd[1], 10);
+      if (yr > 2400) yr -= 543;
+      const mo = String(parseInt(ymd[2], 10)).padStart(2, '0');
+      const dy = String(parseInt(ymd[3], 10)).padStart(2, '0');
+      const hh = ymd[4] ? String(parseInt(ymd[4], 10)).padStart(2, '0') : '00';
+      const mm = ymd[5] ? String(parseInt(ymd[5], 10)).padStart(2, '0') : '00';
+      const ms = Date.parse(`${yr}-${mo}-${dy}T${hh}:${mm}:00`);
+      return {
+        year: String(yr),
+        month: mo,
+        day: dy,
+        sortMs: Number.isNaN(ms) ? 0 : ms
+      };
+    }
+
+    const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:[T\s,]+(\d{1,2}):(\d{1,2}))?/);
+    if (dmy) {
+      let yr = parseInt(dmy[3], 10);
+      if (yr > 2400) yr -= 543;
+      const mo = String(parseInt(dmy[2], 10)).padStart(2, '0');
+      const dy = String(parseInt(dmy[1], 10)).padStart(2, '0');
+      const hh = dmy[4] ? String(parseInt(dmy[4], 10)).padStart(2, '0') : '00';
+      const mm = dmy[5] ? String(parseInt(dmy[5], 10)).padStart(2, '0') : '00';
+      const ms = Date.parse(`${yr}-${mo}-${dy}T${hh}:${mm}:00`);
+      return {
+        year: String(yr),
+        month: mo,
+        day: dy,
+        sortMs: Number.isNaN(ms) ? 0 : ms
+      };
+    }
+  }
+
+  return { year: '', month: '', day: '', sortMs: 0 };
+};
+
 export const TensileMeasurementApp: React.FC<TensileMeasurementAppProps> = ({
   onBackToPortal,
   onLogNewActivity,
@@ -440,6 +510,9 @@ export const TensileMeasurementApp: React.FC<TensileMeasurementAppProps> = ({
   // History / Dashboard Filters
   const [historyProfileFilter, setHistoryProfileFilter] = useState('All');
   const [historyCoilSearch, setHistoryCoilSearch] = useState('');
+  const [historyDayFilter, setHistoryDayFilter] = useState('ALL');
+  const [historyMonthFilter, setHistoryMonthFilter] = useState('ALL');
+  const [historyYearFilter, setHistoryYearFilter] = useState('ALL');
   const [dashboardProfileFilter, setDashboardProfileFilter] = useState('All');
   const [dashboardPeriod, setDashboardPeriod] = useState(() => {
     const d = new Date();
@@ -983,14 +1056,59 @@ export const TensileMeasurementApp: React.FC<TensileMeasurementAppProps> = ({
     return specs.filter(s => s.profile.toLowerCase().includes(q) || s.process.toLowerCase().includes(q));
   }, [specs, specSearchQuery]);
 
-  // History Filter
-  const filteredRecords = useMemo(() => {
-    return records.filter(r => {
-      const matchP = historyProfileFilter === 'All' || r.profile === historyProfileFilter;
-      const matchC = !historyCoilSearch || r.coil_no.toLowerCase().includes(historyCoilSearch.toLowerCase());
-      return matchP && matchC;
+  // History Available Years & Profiles
+  const historyAvailableYears = useMemo(() => {
+    const yrs = new Set<string>();
+    records.forEach(r => {
+      const { year } = extractTensileDateParts(r);
+      if (year) yrs.add(year);
     });
-  }, [records, historyProfileFilter, historyCoilSearch]);
+    return Array.from(yrs).sort((a, b) => b.localeCompare(a));
+  }, [records]);
+
+  const historyProfileOptions = useMemo(() => {
+    const profileSet = new Set<string>();
+    specs.forEach(s => {
+      if (s.profile?.trim()) profileSet.add(s.profile.trim());
+    });
+    records.forEach(r => {
+      if (r.profile?.trim()) profileSet.add(r.profile.trim());
+    });
+    return Array.from(profileSet).sort((a, b) => a.localeCompare(b));
+  }, [specs, records]);
+
+  // History Filter (sorted newest first)
+  const filteredRecords = useMemo(() => {
+    const cleanCoil = historyCoilSearch.trim().toLowerCase();
+    const matched = records.filter(r => {
+      const matchP =
+        historyProfileFilter === 'All' ||
+        (r.profile || '').trim().toLowerCase() === historyProfileFilter.trim().toLowerCase();
+      const matchC =
+        !cleanCoil ||
+        (r.coil_no || '').toLowerCase().includes(cleanCoil);
+
+      if (!matchP || !matchC) return false;
+
+      if (historyDayFilter !== 'ALL' || historyMonthFilter !== 'ALL' || historyYearFilter !== 'ALL') {
+        const { day, month, year } = extractTensileDateParts(r);
+        if (historyYearFilter !== 'ALL' && year !== historyYearFilter) return false;
+        if (historyMonthFilter !== 'ALL' && month !== historyMonthFilter) return false;
+        if (historyDayFilter !== 'ALL' && day !== historyDayFilter) return false;
+      }
+
+      return true;
+    });
+
+    return [...matched].sort((a, b) => {
+      const msA = extractTensileDateParts(a).sortMs;
+      const msB = extractTensileDateParts(b).sortMs;
+      return msB - msA;
+    });
+  }, [records, historyProfileFilter, historyCoilSearch, historyDayFilter, historyMonthFilter, historyYearFilter]);
+
+  // Limit displayed history rows to the latest 20 matching records
+  const latest20HistoryRecords = useMemo(() => filteredRecords.slice(0, 20), [filteredRecords]);
 
   // Dashboard Calculations
   const dashboardRecords = useMemo(() => {
@@ -1036,11 +1154,12 @@ export const TensileMeasurementApp: React.FC<TensileMeasurementAppProps> = ({
     });
   }, [dashboardRecords, matchedSpec, dashboardProfileFilter, specs]);
 
-  // Export CSV
+  // Export CSV (respects active query filters)
   const exportHistoryCSV = () => {
-    if (records.length === 0) return;
+    const dataToExport = filteredRecords;
+    if (dataToExport.length === 0) return;
     let csv = "\uFEFFCoil No,Heat No,Work Order,Profile,Process,Machine,Inspector,Sample,Width,H_Left,H_Middle,H_Right,Tensile(MPa),Yield(MPa),Elong(%),Decision,Timestamp\n";
-    records.forEach(r => {
+    dataToExport.forEach(r => {
       csv += `"${r.coil_no}","${r.heat_no}","${r.work_order || ''}","${r.profile}","${r.process}","${r.machine}","${r.inspector}","${r.sample_name}","${r.width}","${r.h_left}","${r.h_middle !== undefined && r.h_middle !== null ? r.h_middle : '-'}","${r.h_right}","${r.tensile}","${r.yield}","${r.elong}","${r.decision}","${r.timestamp}"\n`;
     });
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -2086,56 +2205,229 @@ export const TensileMeasurementApp: React.FC<TensileMeasurementAppProps> = ({
 
       {/* TAB 2: HISTORY LOG */}
       {activeTab === 'history' && (
-        <div className="space-y-6">
-          {/* Top Control Bar */}
-          <div className="bg-slate-900 p-4 rounded-2xl border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
-              <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder={isTh ? "ค้นหา Coil No..." : "Search Coil No..."}
-                  value={historyCoilSearch}
-                  onChange={(e) => setHistoryCoilSearch(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500 uppercase font-mono"
-                />
+        <div className="space-y-4">
+          {/* Top Control & Query Bar */}
+          <div className={`p-4 rounded-2xl border space-y-3 transition-colors ${
+            isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-slate-900 border-slate-800'
+          }`}>
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
+                {/* Query Coil No. */}
+                <div className="relative w-full sm:w-64">
+                  <Search className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 ${
+                    isLight ? 'text-slate-400' : 'text-slate-400'
+                  }`} />
+                  <input
+                    type="text"
+                    placeholder={isTh ? 'ค้นหา Coil No...' : 'Query Coil No...'}
+                    value={historyCoilSearch}
+                    onChange={(e) => setHistoryCoilSearch(e.target.value)}
+                    className={`w-full border rounded-xl pl-9 pr-8 py-2 text-xs focus:outline-none uppercase font-mono ${
+                      isLight
+                        ? 'bg-slate-50 border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white'
+                        : 'bg-slate-950 border-slate-800 text-slate-200 placeholder:text-slate-500 focus:border-cyan-500'
+                    }`}
+                  />
+                  {historyCoilSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setHistoryCoilSearch('')}
+                      className={`absolute right-2.5 top-1/2 -translate-y-1/2 ${
+                        isLight ? 'text-slate-400 hover:text-slate-700' : 'text-slate-500 hover:text-slate-200'
+                      }`}
+                      title={isTh ? 'ล้างคำค้นหา Coil No.' : 'Clear Coil No.'}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Query Profile */}
+                <div className={`flex items-center gap-2 border rounded-xl px-3 py-1.5 w-full sm:w-auto ${
+                  isLight ? 'bg-slate-50 border-slate-300' : 'bg-slate-950 border-slate-800'
+                }`}>
+                  <span className={`text-[11px] font-semibold whitespace-nowrap ${
+                    isLight ? 'text-slate-500' : 'text-slate-400'
+                  }`}>
+                    Profile:
+                  </span>
+                  <select
+                    value={historyProfileFilter}
+                    onChange={(e) => setHistoryProfileFilter(e.target.value)}
+                    className={`w-full sm:w-44 bg-transparent text-xs font-bold focus:outline-none cursor-pointer ${
+                      isLight ? 'text-blue-700' : 'text-cyan-300'
+                    }`}
+                  >
+                    <option value="All" className={isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-white'}>
+                      {isTh ? '-- แสดงทุก Profile --' : 'All Profiles'}
+                    </option>
+                    {historyProfileOptions.map(prof => (
+                      <option key={prof} value={prof} className={isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-white'}>
+                        {prof}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
-              <select
-                value={historyProfileFilter}
-                onChange={(e) => setHistoryProfileFilter(e.target.value)}
-                className="w-full sm:w-48 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
-              >
-                <option value="All">{isTh ? '-- แสดงทุก Profile --' : 'All Profiles'}</option>
-                {specs.map(s => (
-                  <option key={s.id} value={s.profile}>{s.profile}</option>
-                ))}
-              </select>
+              <div className="flex items-center gap-2 flex-wrap justify-between lg:justify-end">
+                <span className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border flex items-center gap-1.5 ${
+                  isLight
+                    ? 'bg-blue-50 text-blue-800 border-blue-200'
+                    : 'bg-cyan-950/50 text-cyan-300 border-cyan-800/60'
+                }`}>
+                  <ListFilter className="w-3.5 h-3.5" />
+                  <span>
+                    {isTh
+                      ? `แสดง ${latest20HistoryRecords.length} จาก ${filteredRecords.length} รายการ (จำกัด 20 รายการล่าสุด)`
+                      : `Showing ${latest20HistoryRecords.length} of ${filteredRecords.length} (Latest 20)`}
+                  </span>
+                </span>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={exportHistoryCSV}
+                    className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 transition"
+                  >
+                    <FileSpreadsheet className="w-4 h-4" />
+                    <span>{isTh ? 'ส่งออก CSV' : 'Export CSV'}</span>
+                  </button>
+
+                  <button
+                    onClick={() => setRecords([])}
+                    className={`font-bold text-xs px-3 py-2 rounded-xl border transition ${
+                      isLight
+                        ? 'bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border-slate-300'
+                        : 'bg-slate-800 hover:bg-rose-950/60 text-slate-300 hover:text-rose-300 border-slate-700'
+                    }`}
+                    title={isTh ? 'ล้างข้อมูลทั้งหมด' : 'Clear All Records'}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                onClick={exportHistoryCSV}
-                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2 rounded-xl flex items-center gap-1.5 transition"
-              >
-                <FileSpreadsheet className="w-4 h-4" />
-                <span>{isTh ? 'ส่งออก CSV' : 'Export CSV'}</span>
-              </button>
+            {/* Day / Month / Year Query Bar */}
+            <div className={`pt-3 border-t flex flex-wrap items-center gap-2.5 ${
+              isLight ? 'border-slate-200' : 'border-slate-800/80'
+            }`}>
+              <div className="flex items-center gap-1.5 mr-1">
+                <Calendar className={`w-3.5 h-3.5 ${isLight ? 'text-blue-600' : 'text-cyan-400'}`} />
+                <span className={`text-[11px] font-bold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+                  {isTh ? 'Query วัน / เดือน / ปี:' : 'Date Query (D/M/Y):'}
+                </span>
+              </div>
 
-              <button
-                onClick={() => setRecords([])}
-                className="bg-slate-800 hover:bg-rose-950/60 text-slate-300 hover:text-rose-300 font-bold text-xs px-3 py-2 rounded-xl border border-slate-700 transition"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              {/* Day Filter */}
+              <div className={`flex items-center gap-1.5 border rounded-xl px-2.5 py-1.5 ${
+                isLight ? 'bg-slate-50 border-slate-300' : 'bg-slate-950 border-slate-800'
+              }`}>
+                <span className={`text-[11px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>{isTh ? 'วัน:' : 'Day:'}</span>
+                <select
+                  value={historyDayFilter}
+                  onChange={(e) => setHistoryDayFilter(e.target.value)}
+                  className={`bg-transparent text-xs font-semibold focus:outline-none cursor-pointer ${
+                    isLight ? 'text-slate-800' : 'text-cyan-300'
+                  }`}
+                >
+                  <option value="ALL" className={isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-white'}>
+                    {isTh ? 'ทุกวัน' : 'All Days'}
+                  </option>
+                  {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map((d) => (
+                    <option key={d} value={d} className={isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-white'}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Month Filter */}
+              <div className={`flex items-center gap-1.5 border rounded-xl px-2.5 py-1.5 ${
+                isLight ? 'bg-slate-50 border-slate-300' : 'bg-slate-950 border-slate-800'
+              }`}>
+                <span className={`text-[11px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>{isTh ? 'เดือน:' : 'Month:'}</span>
+                <select
+                  value={historyMonthFilter}
+                  onChange={(e) => setHistoryMonthFilter(e.target.value)}
+                  className={`bg-transparent text-xs font-semibold focus:outline-none cursor-pointer ${
+                    isLight ? 'text-slate-800' : 'text-cyan-300'
+                  }`}
+                >
+                  <option value="ALL" className={isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-white'}>
+                    {isTh ? 'ทุกเดือน' : 'All Months'}
+                  </option>
+                  {Array.from({ length: 12 }, (_, i) => {
+                    const val = String(i + 1).padStart(2, '0');
+                    const label = isTh ? `${TENSILE_THAI_MONTHS[i]} (${val})` : `${TENSILE_EN_MONTHS[i]} (${val})`;
+                    return (
+                      <option key={val} value={val} className={isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-white'}>
+                        {label}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              {/* Year Filter */}
+              <div className={`flex items-center gap-1.5 border rounded-xl px-2.5 py-1.5 ${
+                isLight ? 'bg-slate-50 border-slate-300' : 'bg-slate-950 border-slate-800'
+              }`}>
+                <span className={`text-[11px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>{isTh ? 'ปี:' : 'Year:'}</span>
+                <select
+                  value={historyYearFilter}
+                  onChange={(e) => setHistoryYearFilter(e.target.value)}
+                  className={`bg-transparent text-xs font-semibold focus:outline-none cursor-pointer ${
+                    isLight ? 'text-slate-800' : 'text-cyan-300'
+                  }`}
+                >
+                  <option value="ALL" className={isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-white'}>
+                    {isTh ? 'ทุกปี' : 'All Years'}
+                  </option>
+                  {historyAvailableYears.map((yr) => (
+                    <option key={yr} value={yr} className={isLight ? 'bg-white text-slate-900' : 'bg-slate-900 text-white'}>
+                      {yr}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {(historyDayFilter !== 'ALL' ||
+                historyMonthFilter !== 'ALL' ||
+                historyYearFilter !== 'ALL' ||
+                historyProfileFilter !== 'All' ||
+                historyCoilSearch.trim() !== '') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistoryDayFilter('ALL');
+                    setHistoryMonthFilter('ALL');
+                    setHistoryYearFilter('ALL');
+                    setHistoryProfileFilter('All');
+                    setHistoryCoilSearch('');
+                  }}
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border flex items-center gap-1 transition ${
+                    isLight
+                      ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
+                      : 'bg-rose-950/40 hover:bg-rose-900/50 text-rose-300 border-rose-800/60'
+                  }`}
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>{isTh ? 'ล้างตัวกรองทั้งหมด' : 'Reset Filters'}</span>
+                </button>
+              )}
             </div>
           </div>
 
-          {/* History Records Table */}
-          <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
+          {/* History Records Table (Latest 20 Records) */}
+          <div className={`rounded-2xl border overflow-hidden transition-colors ${
+            isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-slate-900 border-slate-800'
+          }`}>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="bg-slate-950 text-slate-400 border-b border-slate-800 uppercase font-bold text-[10px]">
+                <thead className={`border-b uppercase font-bold text-[10px] ${
+                  isLight ? 'bg-slate-50 text-slate-600 border-slate-200' : 'bg-slate-950 text-slate-400 border-slate-800'
+                }`}>
                   <tr>
                     <th className="px-4 py-3">Batch Info</th>
                     <th className="px-4 py-3">Sample Details</th>
@@ -2145,34 +2437,44 @@ export const TensileMeasurementApp: React.FC<TensileMeasurementAppProps> = ({
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/80">
-                  {filteredRecords.map((r) => (
-                    <tr key={r.id} className="hover:bg-slate-950/40">
+                <tbody className={isLight ? 'divide-y divide-slate-200' : 'divide-y divide-slate-800/80'}>
+                  {latest20HistoryRecords.map((r) => (
+                    <tr key={r.id} className={isLight ? 'hover:bg-slate-50' : 'hover:bg-slate-950/40'}>
                       <td className="px-4 py-3 font-mono">
-                        <strong className="text-cyan-300 text-xs block">{r.coil_no}</strong>
-                        <div className="text-[10px] text-slate-400">
+                        <strong className={`text-xs block ${isLight ? 'text-blue-700' : 'text-cyan-300'}`}>{r.coil_no}</strong>
+                        <div className={`text-[10px] ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                           <span>Heat: {r.heat_no || '-'}</span>
-                          {r.work_order && <span className="text-amber-400 ml-1.5 font-semibold">WO: {r.work_order}</span>}
+                          {r.work_order && (
+                            <span className={`ml-1.5 font-semibold ${isLight ? 'text-amber-700' : 'text-amber-400'}`}>
+                              WO: {r.work_order}
+                            </span>
+                          )}
                         </div>
-                        <span className="text-[10px] text-slate-500 block mt-0.5">
+                        <span className={`text-[10px] block mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-500'}`}>
                           {r.timestamp} • {r.inspector || 'IPQA'}{r.shift ? ` (${r.shift})` : ''}
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <span className="font-bold text-slate-200 block">{r.sample_name}</span>
-                        <span className="text-[10px] text-slate-400">{r.profile} ({r.process})</span>
+                        <span className={`font-bold block ${isLight ? 'text-slate-900' : 'text-slate-200'}`}>{r.sample_name}</span>
+                        <span className={`text-[10px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>{r.profile} ({r.process})</span>
                       </td>
-                      <td className="px-4 py-3 font-mono text-slate-300">
+                      <td className={`px-4 py-3 font-mono ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
                         {r.width} / {r.h_left} / {r.h_middle !== undefined && r.h_middle !== null ? r.h_middle : '-'} / {r.h_right} mm
                       </td>
                       <td className="px-4 py-3 font-mono">
-                        <span className="text-cyan-300 font-bold">{r.tensile}</span> / <span className="text-emerald-300 font-bold">{r.yield}</span> / <span className="text-amber-300 font-bold">{r.elong}%</span>
+                        <span className={`font-bold ${isLight ? 'text-blue-700' : 'text-cyan-300'}`}>{r.tensile}</span> /{' '}
+                        <span className={`font-bold ${isLight ? 'text-emerald-700' : 'text-emerald-300'}`}>{r.yield}</span> /{' '}
+                        <span className={`font-bold ${isLight ? 'text-amber-700' : 'text-amber-300'}`}>{r.elong}%</span>
                       </td>
                       <td className="px-4 py-3 text-center">
                         <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
                           r.decision === 'PASS'
-                            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                            : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                            ? isLight
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                            : isLight
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
                         }`}>
                           {r.decision}
                         </span>
@@ -2181,7 +2483,11 @@ export const TensileMeasurementApp: React.FC<TensileMeasurementAppProps> = ({
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => handleRequestEditHistory(r)}
-                            className="p-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 transition border border-amber-500/30 flex items-center gap-1 text-[11px] font-bold"
+                            className={`p-1.5 rounded-lg transition border flex items-center gap-1 text-[11px] font-bold ${
+                              isLight
+                                ? 'bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-200'
+                                : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border-amber-500/30'
+                            }`}
                             title={isTh ? "แก้ไขข้อมูล (ต้องใส่ Password)" : "Edit Record (Password required)"}
                           >
                             <Edit3 className="w-3.5 h-3.5" />
@@ -2189,7 +2495,9 @@ export const TensileMeasurementApp: React.FC<TensileMeasurementAppProps> = ({
                           </button>
                           <button
                             onClick={() => setRecords(prev => prev.filter(rec => rec.id !== r.id))}
-                            className="text-slate-500 hover:text-rose-400 p-1"
+                            className={`p-1 transition ${
+                              isLight ? 'text-slate-400 hover:text-rose-600' : 'text-slate-500 hover:text-rose-400'
+                            }`}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -2198,10 +2506,10 @@ export const TensileMeasurementApp: React.FC<TensileMeasurementAppProps> = ({
                     </tr>
                   ))}
 
-                  {filteredRecords.length === 0 && (
+                  {latest20HistoryRecords.length === 0 && (
                     <tr>
                       <td colSpan={6} className="p-12 text-center text-slate-500">
-                        {isTh ? 'ไม่มีข้อมูลประวัติการทดสอบแรงดึง' : 'No tensile test history records found'}
+                        {isTh ? 'ไม่มีข้อมูลประวัติการทดสอบแรงดึงที่ตรงกับเงื่อนไข' : 'No tensile test history records found'}
                       </td>
                     </tr>
                   )}

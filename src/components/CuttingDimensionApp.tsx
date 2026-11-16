@@ -124,11 +124,53 @@ export interface CuttingTrendPointItem {
   bending: number;
   camber: number;
   twist: number;
+  values: Record<string, number | null>;
+  passFailValues?: Record<string, string>;
 }
 
-// Full-width parameter row chart component (Width, Height, Length, Bending, Camber, Twist)
+interface ScTrendPointConfig {
+  id: string;
+  lookupKeys: string[];
+  name: string;
+  subTitle: string;
+  descriptionTh: string;
+  descriptionEn: string;
+  unit: string;
+  color: string;
+  order: number;
+  specTarget: number | null;
+  specMin: number | null;
+  specMax: number | null;
+  specSummaryText: string;
+  isCalculated?: boolean;
+  formula?: string;
+}
+
+interface ScPassFailConfig {
+  id: string;
+  lookupKeys: string[];
+  name: string;
+  order: number;
+  judgeType?: 'appearance' | 'go_no_go' | 'general';
+}
+
+const SC_CHART_COLORS = [
+  '#06b6d4', // cyan
+  '#10b981', // emerald
+  '#8b5cf6', // violet
+  '#f59e0b', // amber
+  '#ec4899', // pink
+  '#6366f1', // indigo
+  '#14b8a6', // teal
+  '#3b82f6', // blue
+  '#f97316', // orange
+];
+
+// Dynamic SC parameter row chart component
 interface CuttingParameterRowCardProps {
-  paramKey: 'width' | 'height' | 'length' | 'bending' | 'camber' | 'twist';
+  chartId?: string;
+  paramKey: string;
+  lookupKeys?: string[];
   title: string;
   thaiTitle: string;
   descriptionTh: string;
@@ -139,12 +181,17 @@ interface CuttingParameterRowCardProps {
   specTarget?: number | null;
   specMin?: number | null;
   specMax?: number | null;
+  isSC?: boolean;
+  isCalculated?: boolean;
+  formula?: string;
   isLight: boolean;
   isTh: boolean;
 }
 
 const CuttingParameterRowCard: React.FC<CuttingParameterRowCardProps> = ({
+  chartId,
   paramKey,
+  lookupKeys,
   title,
   thaiTitle,
   descriptionTh,
@@ -155,20 +202,46 @@ const CuttingParameterRowCard: React.FC<CuttingParameterRowCardProps> = ({
   specTarget = null,
   specMin = null,
   specMax = null,
+  isSC = true,
+  isCalculated = false,
+  formula,
   isLight,
   isTh,
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const safeGradId = `cut-grad-${(chartId || paramKey).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
 
-  // Extract non-zero / valid data points
+  // Extract valid numeric data points for this SC key
   const validPoints = useMemo(() => {
+    const keysToTry = lookupKeys && lookupKeys.length > 0 ? lookupKeys : [paramKey];
     return data
-      .map(item => ({
-        ...item,
-        value: item[paramKey]
-      }))
-      .filter(item => !isNaN(item.value) && item.value > 0);
-  }, [data, paramKey]);
+      .map(item => {
+        let found: number | null = null;
+        for (const k of keysToTry) {
+          const v = item.values?.[k];
+          if (typeof v === 'number' && !isNaN(v)) {
+            found = v;
+            break;
+          }
+          const kLower = k.toLowerCase();
+          if (item.values) {
+            const matchedKey = Object.keys(item.values).find(ek => ek.toLowerCase() === kLower);
+            if (matchedKey) {
+              const mv = item.values[matchedKey];
+              if (typeof mv === 'number' && !isNaN(mv)) {
+                found = mv;
+                break;
+              }
+            }
+          }
+        }
+        return {
+          ...item,
+          value: found as number
+        };
+      })
+      .filter(item => item.value !== null && item.value !== undefined && !isNaN(item.value));
+  }, [data, paramKey, lookupKeys]);
 
   const count = validPoints.length;
   const avg = count > 0 ? validPoints.reduce((acc, p) => acc + p.value, 0) / count : 0;
@@ -239,21 +312,34 @@ const CuttingParameterRowCard: React.FC<CuttingParameterRowCardProps> = ({
       {/* Header Info & Stats Toolbar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <span 
-              className="w-3.5 h-3.5 rounded-md shadow-sm"
+              className="w-3.5 h-3.5 rounded-md shadow-sm shrink-0"
               style={{ backgroundColor: color }}
             />
             <h4 className={`font-bold text-base tracking-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
               {title}
             </h4>
-            <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
-              isLight ? 'bg-slate-100 text-slate-700 border-slate-300' : 'bg-slate-800 text-slate-300 border-slate-700'
-            }`}>
-              {thaiTitle}
-            </span>
+            {isSC && (
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-black tracking-wider bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/40 uppercase flex items-center gap-1">
+                <ShieldAlert className="w-3 h-3" />
+                SC
+              </span>
+            )}
+            {isCalculated && (
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/40" title={formula ? `fx: ${formula}` : 'Calculated'}>
+                fx
+              </span>
+            )}
+            {thaiTitle && thaiTitle !== title && (
+              <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
+                isLight ? 'bg-slate-100 text-slate-700 border-slate-300' : 'bg-slate-800 text-slate-300 border-slate-700'
+              }`}>
+                {thaiTitle}
+              </span>
+            )}
             <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400">
-              ({unit})
+              ({unit || '-'})
             </span>
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
@@ -341,7 +427,7 @@ const CuttingParameterRowCard: React.FC<CuttingParameterRowCardProps> = ({
               onMouseLeave={() => setHoveredIdx(null)}
             >
               <defs>
-                <linearGradient id={`cut-grad-${paramKey}`} x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={safeGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor={color} stopOpacity={0.28} />
                   <stop offset="100%" stopColor={color} stopOpacity={0.02} />
                 </linearGradient>
@@ -454,7 +540,7 @@ const CuttingParameterRowCard: React.FC<CuttingParameterRowCardProps> = ({
               {count > 1 && (
                 <polygon
                   points={areaPolygonString}
-                  fill={`url(#cut-grad-${paramKey})`}
+                  fill={`url(#${safeGradId})`}
                 />
               )}
 
@@ -1187,7 +1273,211 @@ export const CuttingDimensionApp: React.FC<CuttingDimensionAppProps> = ({
     return { total, passCount, failCount, passRatio, profileSummaries };
   }, [inspections]);
 
-  // Filtered Trend Data for Unified Overview & Query
+  // Extract numeric & pass/fail SC points for a given CuttingProfileSpec
+  const extractProfileScPoints = React.useCallback((profile: CuttingProfileSpec | null): {
+    numericPoints: ScTrendPointConfig[];
+    passFailPoints: ScPassFailConfig[];
+  } => {
+    if (!profile) return { numericPoints: [], passFailPoints: [] };
+
+    const numericRaw: Omit<ScTrendPointConfig, 'color'>[] = [];
+    const passFailRaw: ScPassFailConfig[] = [];
+
+    const toNumOrNull = (v?: string): number | null => {
+      if (!v || v.trim() === '') return null;
+      const n = parseFloat(v.trim());
+      return isNaN(n) ? null : n;
+    };
+
+    // Standard points (only included if defined AND marked as SC)
+    if (profile.widthIsSC && profile.widthTarget?.trim()) {
+      const target = toNumOrNull(profile.widthTarget);
+      const tp = toNumOrNull(profile.widthTolPlus) ?? 0;
+      const tm = toNumOrNull(profile.widthTolMinus) ?? 0;
+      numericRaw.push({
+        id: 'width',
+        lookupKeys: ['width'],
+        name: profile.widthName || 'ความกว้าง (Width)',
+        subTitle: 'SC Dimension',
+        descriptionTh: `จุดควบคุมพิเศษ (SC) ประจำโปรไฟล์ ${profile.name}`,
+        descriptionEn: `Special Characteristic (SC) point for ${profile.name}`,
+        unit: 'mm',
+        order: profile.widthOrder ?? 1,
+        specTarget: target,
+        specMin: target !== null ? parseFloat((target - tm).toFixed(4)) : null,
+        specMax: target !== null ? parseFloat((target + tp).toFixed(4)) : null,
+        specSummaryText: `${profile.widthTarget} (+${profile.widthTolPlus || '0'}/-${profile.widthTolMinus || '0'}) mm`
+      });
+    }
+
+    if (profile.heightIsSC && profile.heightTarget?.trim()) {
+      const target = toNumOrNull(profile.heightTarget);
+      const tp = toNumOrNull(profile.heightTolPlus) ?? 0;
+      const tm = toNumOrNull(profile.heightTolMinus) ?? 0;
+      numericRaw.push({
+        id: 'height',
+        lookupKeys: ['height'],
+        name: profile.heightName || 'ความสูง (Height)',
+        subTitle: 'SC Dimension',
+        descriptionTh: `จุดควบคุมพิเศษ (SC) ประจำโปรไฟล์ ${profile.name}`,
+        descriptionEn: `Special Characteristic (SC) point for ${profile.name}`,
+        unit: 'mm',
+        order: profile.heightOrder ?? 2,
+        specTarget: target,
+        specMin: target !== null ? parseFloat((target - tm).toFixed(4)) : null,
+        specMax: target !== null ? parseFloat((target + tp).toFixed(4)) : null,
+        specSummaryText: `${profile.heightTarget} (+${profile.heightTolPlus || '0'}/-${profile.heightTolMinus || '0'}) mm`
+      });
+    }
+
+    if (profile.lengthIsSC && profile.lengthTarget?.trim()) {
+      const target = toNumOrNull(profile.lengthTarget);
+      const tp = toNumOrNull(profile.lengthTolPlus) ?? 0;
+      const tm = toNumOrNull(profile.lengthTolMinus) ?? 0;
+      numericRaw.push({
+        id: 'length',
+        lookupKeys: ['length'],
+        name: profile.lengthName || 'ความยาวตัด (Length)',
+        subTitle: 'SC Dimension',
+        descriptionTh: `จุดควบคุมพิเศษ (SC) ประจำโปรไฟล์ ${profile.name}`,
+        descriptionEn: `Special Characteristic (SC) point for ${profile.name}`,
+        unit: 'mm',
+        order: profile.lengthOrder ?? 3,
+        specTarget: target,
+        specMin: target !== null ? parseFloat((target - tm).toFixed(4)) : null,
+        specMax: target !== null ? parseFloat((target + tp).toFixed(4)) : null,
+        specSummaryText: `${profile.lengthTarget} (+${profile.lengthTolPlus || '0'}/-${profile.lengthTolMinus || '0'}) mm`
+      });
+    }
+
+    if (profile.bendingIsSC && profile.bendingMax?.trim()) {
+      const maxVal = toNumOrNull(profile.bendingMax);
+      numericRaw.push({
+        id: 'bending',
+        lookupKeys: ['bending'],
+        name: profile.bendingName || 'ความโก่ง (Bending)',
+        subTitle: 'SC Geometry',
+        descriptionTh: `จุดควบคุมพิเศษ (SC) ประจำโปรไฟล์ ${profile.name}`,
+        descriptionEn: `Special Characteristic (SC) point for ${profile.name}`,
+        unit: 'mm/m',
+        order: profile.bendingOrder ?? 100,
+        specTarget: null,
+        specMin: null,
+        specMax: maxVal,
+        specSummaryText: `≤ ${profile.bendingMax} mm/m`
+      });
+    }
+
+    if (profile.camberIsSC && profile.camberMax?.trim()) {
+      const maxVal = toNumOrNull(profile.camberMax);
+      numericRaw.push({
+        id: 'camber',
+        lookupKeys: ['camber'],
+        name: profile.camberName || 'ความคด (Camber)',
+        subTitle: 'SC Geometry',
+        descriptionTh: `จุดควบคุมพิเศษ (SC) ประจำโปรไฟล์ ${profile.name}`,
+        descriptionEn: `Special Characteristic (SC) point for ${profile.name}`,
+        unit: 'mm/m',
+        order: profile.camberOrder ?? 101,
+        specTarget: null,
+        specMin: null,
+        specMax: maxVal,
+        specSummaryText: `≤ ${profile.camberMax} mm/m`
+      });
+    }
+
+    if (profile.twistIsSC && profile.twistMax?.trim()) {
+      const maxVal = toNumOrNull(profile.twistMax);
+      numericRaw.push({
+        id: 'twist',
+        lookupKeys: ['twist'],
+        name: profile.twistName || 'ความบิด (Twist)',
+        subTitle: 'SC Geometry',
+        descriptionTh: `จุดควบคุมพิเศษ (SC) ประจำโปรไฟล์ ${profile.name}`,
+        descriptionEn: `Special Characteristic (SC) point for ${profile.name}`,
+        unit: 'deg/m',
+        order: profile.twistOrder ?? 102,
+        specTarget: null,
+        specMin: null,
+        specMax: maxVal,
+        specSummaryText: `≤ ${profile.twistMax} deg/m`
+      });
+    }
+
+    // Custom Control Points marked as SC
+    (profile.customControlPoints || []).forEach((cp, idx) => {
+      if (!cp.isSC) return;
+      if (cp.evalType === 'pass_fail') {
+        passFailRaw.push({
+          id: cp.id,
+          lookupKeys: [cp.id, cp.name],
+          name: cp.name,
+          order: cp.order ?? (4 + idx),
+          judgeType: cp.judgeType
+        });
+        return;
+      }
+
+      let specTarget: number | null = null;
+      let specMin: number | null = null;
+      let specMax: number | null = null;
+      let specSummaryText = '-';
+
+      if (cp.evalType === 'target_tol') {
+        specTarget = toNumOrNull(cp.target);
+        const tp = toNumOrNull(cp.tolPlus) ?? 0;
+        const tm = toNumOrNull(cp.tolMinus) ?? 0;
+        if (specTarget !== null) {
+          specMin = parseFloat((specTarget - tm).toFixed(4));
+          specMax = parseFloat((specTarget + tp).toFixed(4));
+        }
+        specSummaryText = cp.target ? `${cp.target} (+${cp.tolPlus || '0'}/-${cp.tolMinus || '0'}) ${cp.unit || ''}`.trim() : '-';
+      } else if (cp.evalType === 'min_max') {
+        specMin = toNumOrNull(cp.minLimit);
+        specMax = toNumOrNull(cp.maxLimit);
+        specSummaryText = `${cp.minLimit || '-'} ~ ${cp.maxLimit || '-'} ${cp.unit || ''}`.trim();
+      } else if (cp.evalType === 'max_only') {
+        specMax = toNumOrNull(cp.maxLimit);
+        specSummaryText = `≤ ${cp.maxLimit || '-'} ${cp.unit || ''}`.trim();
+      } else if (cp.evalType === 'min_only') {
+        specMin = toNumOrNull(cp.minLimit);
+        specSummaryText = `≥ ${cp.minLimit || '-'} ${cp.unit || ''}`.trim();
+      }
+
+      if (cp.isCalculated && cp.formula) {
+        specSummaryText = specSummaryText !== '-' ? `${specSummaryText} (fx)` : `fx: ${cp.formula}`;
+      }
+
+      numericRaw.push({
+        id: cp.id,
+        lookupKeys: [cp.id, cp.name],
+        name: cp.name,
+        subTitle: cp.isCalculated ? 'SC Calculated Point' : 'SC Control Point',
+        descriptionTh: cp.description || `จุดควบคุมพิเศษ (SC) ประจำโปรไฟล์ ${profile.name}`,
+        descriptionEn: cp.description || `Special Characteristic (SC) point for ${profile.name}`,
+        unit: cp.unit || 'mm',
+        order: cp.order ?? (4 + idx),
+        specTarget,
+        specMin,
+        specMax,
+        specSummaryText,
+        isCalculated: cp.isCalculated,
+        formula: cp.formula
+      });
+    });
+
+    numericRaw.sort((a, b) => a.order - b.order);
+    passFailRaw.sort((a, b) => a.order - b.order);
+
+    const numericPoints: ScTrendPointConfig[] = numericRaw.map((pt, i) => ({
+      ...pt,
+      color: SC_CHART_COLORS[i % SC_CHART_COLORS.length]
+    }));
+
+    return { numericPoints, passFailPoints: passFailRaw };
+  }, []);
+
+  // Filtered Trend Data for Unified Overview & Query (includes standard + custom SC values)
   const filteredTrendData = useMemo<CuttingTrendPointItem[]>(() => {
     if (inspections.length === 0) return [];
 
@@ -1206,13 +1496,91 @@ export const CuttingDimensionApp: React.FC<CuttingDimensionAppProps> = ({
       return (timeA || 0) - (timeB || 0);
     });
 
+    const parseNullableNum = (raw?: string | number | null): number | null => {
+      if (raw === undefined || raw === null) return null;
+      const s = String(raw).trim();
+      if (!s || s === '-' || s === 'N/A') return null;
+      const n = parseFloat(s);
+      return isNaN(n) ? null : parseFloat(n.toFixed(3));
+    };
+
     return sorted.map((item, idx) => {
-      const w = parseFloat(item.width || '0');
-      const h = parseFloat(item.height || item.heightLeft || '0');
-      const l = parseFloat(item.length || '0');
-      const b = parseFloat(item.bending || '0');
-      const c = parseFloat(item.camber || '0');
-      const t = parseFloat(item.twist || '0');
+      const w = parseNullableNum(item.width);
+      const h = parseNullableNum(item.height || item.heightLeft);
+      const l = parseNullableNum(item.length);
+      const b = parseNullableNum(item.bending);
+      const c = parseNullableNum(item.camber);
+      const t = parseNullableNum(item.twist);
+
+      const values: Record<string, number | null> = {
+        width: w,
+        height: h,
+        length: l,
+        bending: b,
+        camber: c,
+        twist: t
+      };
+      const passFailValues: Record<string, string> = {};
+
+      // Populate custom point values
+      const rawCustomVals = item.customPointValues || {};
+      Object.entries(rawCustomVals).forEach(([k, v]) => {
+        const strVal = String(v ?? '').trim();
+        if (!strVal || strVal === '-' || strVal === 'N/A') return;
+        passFailValues[k] = strVal;
+        const num = parseFloat(strVal);
+        if (!isNaN(num)) {
+          values[k] = parseFloat(num.toFixed(3));
+        }
+      });
+
+      // Compute any calculated points defined on the record's profile if not yet stored
+      const recProfile = savedProfiles.find(
+        p => p.name.trim().toLowerCase() === (item.profileName || '').trim().toLowerCase()
+      );
+      if (recProfile?.customControlPoints?.some(cp => cp.isCalculated && cp.formula)) {
+        const profPoints: ActiveCuttingPoint[] = [
+          { id: 'width', key: 'width', isStandard: true, name: recProfile.widthName || 'Width', unit: 'mm', evalType: 'target_tol', isSC: Boolean(recProfile.widthIsSC), microType: 'None', order: 1 },
+          { id: 'height', key: 'height', isStandard: true, name: recProfile.heightName || 'Height', unit: 'mm', evalType: 'target_tol', isSC: Boolean(recProfile.heightIsSC), microType: 'None', order: 2 },
+          { id: 'length', key: 'length', isStandard: true, name: recProfile.lengthName || 'Length', unit: 'mm', evalType: 'target_tol', isSC: Boolean(recProfile.lengthIsSC), microType: 'None', order: 3 },
+          ...recProfile.customControlPoints.map((cp, ci) => ({
+            id: cp.id,
+            name: cp.name,
+            isStandard: false,
+            isSC: Boolean(cp.isSC),
+            microType: cp.microType || ('None' as MicroType),
+            order: cp.order ?? (4 + ci),
+            unit: cp.unit || 'mm',
+            evalType: cp.evalType,
+            isCalculated: cp.isCalculated,
+            formula: cp.formula
+          }))
+        ];
+        const computed = computeRowCalculatedPoints(
+          {
+            width: item.width,
+            height: item.height || item.heightLeft,
+            length: item.length,
+            bending: item.bending,
+            camber: item.camber,
+            twist: item.twist,
+            customPointValues: rawCustomVals
+          },
+          recProfile.customControlPoints,
+          {
+            widthTarget: recProfile.widthTarget,
+            heightTarget: recProfile.heightTarget,
+            lengthTarget: recProfile.lengthTarget
+          },
+          profPoints
+        );
+        Object.entries(computed).forEach(([ck, cv]) => {
+          if (values[ck] === undefined || values[ck] === null) {
+            const parsed = parseNullableNum(cv);
+            if (parsed !== null) values[ck] = parsed;
+          }
+        });
+      }
 
       return {
         index: idx + 1,
@@ -1225,21 +1593,47 @@ export const CuttingDimensionApp: React.FC<CuttingDimensionAppProps> = ({
         partId: item.partId || '',
         status: item.status || 'Pass',
         inspector: item.inspectorName || item.employeeName || '-',
-        width: !isNaN(w) && w > 0 ? parseFloat(w.toFixed(3)) : 0,
-        height: !isNaN(h) && h > 0 ? parseFloat(h.toFixed(3)) : 0,
-        length: !isNaN(l) && l > 0 ? parseFloat(l.toFixed(3)) : 0,
-        bending: !isNaN(b) && b > 0 ? parseFloat(b.toFixed(3)) : 0,
-        camber: !isNaN(c) && c > 0 ? parseFloat(c.toFixed(3)) : 0,
-        twist: !isNaN(t) && t > 0 ? parseFloat(t.toFixed(3)) : 0,
+        width: w ?? 0,
+        height: h ?? 0,
+        length: l ?? 0,
+        bending: b ?? 0,
+        camber: c ?? 0,
+        twist: t ?? 0,
+        values,
+        passFailValues
       };
     });
-  }, [inspections, trendFilterProfile, trendFilterMonth]);
+  }, [inspections, trendFilterProfile, trendFilterMonth, savedProfiles]);
 
   // Active Profile Spec for Spec Limit Lines in Trend Charts
   const activeTrendSpec = useMemo(() => {
     if (trendFilterProfile === 'All') return null;
     return savedProfiles.find(p => p.name.toLowerCase() === trendFilterProfile.toLowerCase()) || null;
   }, [trendFilterProfile, savedProfiles]);
+
+  // Build per-profile SC chart sections for Trend Analysis
+  const trendProfileSections = useMemo(() => {
+    const profileNames: string[] =
+      trendFilterProfile !== 'All'
+        ? [trendFilterProfile]
+        : Array.from(new Set(filteredTrendData.map(d => d.profileName).filter(Boolean)));
+
+    return profileNames.map(pName => {
+      const profileSpec =
+        savedProfiles.find(p => p.name.trim().toLowerCase() === pName.trim().toLowerCase()) || null;
+      const { numericPoints, passFailPoints } = extractProfileScPoints(profileSpec);
+      const profileData = filteredTrendData.filter(
+        d => d.profileName.trim().toLowerCase() === pName.trim().toLowerCase()
+      );
+      return {
+        profileName: pName,
+        profileSpec,
+        numericPoints,
+        passFailPoints,
+        data: profileData
+      };
+    });
+  }, [trendFilterProfile, filteredTrendData, savedProfiles, extractProfileScPoints]);
 
   const formatSpecValue = (val: any) => {
     if (val === undefined || val === null || val === '') return '';
@@ -5566,7 +5960,7 @@ export const CuttingDimensionApp: React.FC<CuttingDimensionAppProps> = ({
                 </div>
               </div>
 
-              {/* UNIFIED TREND ANALYSIS SECTION: Full-width rows for Width, Height, Length, Bending, Camber, Twist */}
+              {/* UNIFIED TREND ANALYSIS SECTION: SC-Marked Measurement Points per Profile */}
               <div className={`p-6 rounded-2xl border space-y-6 transition-colors ${
                 isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-slate-900 border-slate-800 shadow-md'
               }`}>
@@ -5580,11 +5974,15 @@ export const CuttingDimensionApp: React.FC<CuttingDimensionAppProps> = ({
                     }`}>
                       <Activity className="w-4 h-4 text-indigo-500" />
                       <span>{isTh ? 'การวิเคราะห์แนวโน้มขนาดการตัด (Cutting Dimension Trend Analysis)' : 'Cutting Dimension Trend Analysis'}</span>
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-black tracking-wider bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/40 uppercase flex items-center gap-1">
+                        <ShieldAlert className="w-3 h-3" />
+                        SC Only
+                      </span>
                     </h3>
                     <p className={`text-xs mt-1 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
                       {trendFilterProfile === 'All'
-                        ? (isTh ? '📊 กำลังแสดงภาพรวมทุก Profile รวมกัน (แยกตามแถว Width, Height, Length, Bending, Camber, Twist ด้านล่าง)' : '📊 Showing unified overview of all profiles across dedicated parameter rows')
-                        : (isTh ? `🎯 กรองเฉพาะ Profile: ${trendFilterProfile} (พร้อมเส้นกำหนดมาตรฐาน Spec Min / Max / Target)` : `🎯 Filtered by Profile: ${trendFilterProfile} (with Spec Limits)`)}
+                        ? (isTh ? '📊 แสดงกราฟแนวโน้มเฉพาะจุดวัดที่ระบุเป็น SC (Special Characteristic) ของแต่ละ Profile' : '📊 Showing trend charts strictly for SC-marked measurement points of each profile')
+                        : (isTh ? `🎯 กรองเฉพาะ Profile: ${trendFilterProfile} (แสดงเฉพาะจุดวัดที่ระบุเป็น SC พร้อมเส้นกำหนดมาตรฐาน)` : `🎯 Filtered by Profile: ${trendFilterProfile} (SC measurement points with Spec Limits)`)}
                       {trendFilterMonth !== 'All' && ` • เดือน: ${trendFilterMonth}`}
                       {` (${filteredTrendData.length} ${isTh ? 'ตัวอย่างที่นำมาพล็อตกราฟ' : 'samples plotted'})`}
                     </p>
@@ -5604,7 +6002,7 @@ export const CuttingDimensionApp: React.FC<CuttingDimensionAppProps> = ({
                             : 'bg-slate-950 border-slate-800 text-slate-300'
                         }`}
                       >
-                        <option value="All">{isTh ? 'ทุก Profile (ภาพรวม)' : 'All Profiles (Overview)'}</option>
+                        <option value="All">{isTh ? 'ทุก Profile (แยกตามจุด SC)' : 'All Profiles (SC Points)'}</option>
                         {availableProfiles.filter(p => p !== 'All').map(p => (
                           <option key={p} value={p}>{p}</option>
                         ))}
@@ -5660,7 +6058,7 @@ export const CuttingDimensionApp: React.FC<CuttingDimensionAppProps> = ({
                       <span>{isTh ? 'เลือก Profile ด่วน:' : 'Quick Profile Select:'}</span>
                     </span>
                     <span className="text-[11px] text-slate-400 font-mono">
-                      {isTh ? 'เลือกเพื่อดู Spec Limit และแนวโน้มเฉพาะ Profile' : 'Select to inspect profile limits'}
+                      {isTh ? 'เลือกเพื่อดูจุดวัด SC และ Spec Limit เฉพาะ Profile' : 'Select to inspect profile SC points'}
                     </span>
                   </div>
 
@@ -5673,7 +6071,7 @@ export const CuttingDimensionApp: React.FC<CuttingDimensionAppProps> = ({
                           : (isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300' : 'bg-slate-950 hover:bg-slate-800 text-slate-400 border-slate-800')
                       }`}
                     >
-                      {isTh ? '🌐 ภาพรวมทุก Profile' : '🌐 All Profiles Overview'}
+                      {isTh ? '🌐 ทุก Profile (จุดวัด SC)' : '🌐 All Profiles (SC)'}
                     </button>
 
                     {availableProfiles.filter(p => p !== 'All').map(p => (
@@ -5692,166 +6090,179 @@ export const CuttingDimensionApp: React.FC<CuttingDimensionAppProps> = ({
                   </div>
                 </div>
 
-                {/* Active Profile Spec Banner when queried */}
-                {activeTrendSpec && (
-                  <div className={`p-4 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-3 ${
-                    isLight 
-                      ? 'bg-indigo-50/70 border-indigo-200 text-indigo-950' 
-                      : 'bg-indigo-950/30 border-indigo-800/60 text-indigo-200'
+                {/* SC-ONLY CHARTS GROUPED PER PROFILE */}
+                {trendProfileSections.length === 0 ? (
+                  <div className={`py-14 text-center rounded-2xl border border-dashed ${
+                    isLight ? 'bg-slate-50 border-slate-300 text-slate-500' : 'bg-slate-950/40 border-slate-800 text-slate-500'
                   }`}>
-                    <div className="flex items-center gap-2.5">
-                      <div className="p-2 bg-indigo-500/20 text-indigo-500 rounded-lg">
-                        <Activity className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h4 className="font-bold text-sm text-indigo-600 dark:text-indigo-300">
-                          {activeTrendSpec.name} {isTh ? 'มาตรฐานควบคุม (Specification Limits)' : 'Specification Limits'}
-                        </h4>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {isTh ? 'เส้นประในกราฟด้านล่างแสดงขอบเขตข้อกำหนดมาตรฐานของ Profile นี้' : 'Dashed lines in the charts below mark the spec limits for this profile'}
-                        </p>
-                      </div>
-                    </div>
+                    <BarChart3 className="w-9 h-9 mx-auto opacity-30 mb-2" />
+                    <p className="text-xs font-semibold">
+                      {isTh ? 'ไม่พบข้อมูลตัวอย่างในช่วงที่เลือก' : 'No inspection samples found for the selected filter'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-8">
+                    {trendProfileSections.map(section => (
+                      <div key={section.profileName} className="space-y-4">
+                        {/* Profile SC Spec Summary Header */}
+                        <div className={`p-4 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-3 ${
+                          isLight 
+                            ? 'bg-indigo-50/70 border-indigo-200 text-indigo-950' 
+                            : 'bg-indigo-950/30 border-indigo-800/60 text-indigo-200'
+                        }`}>
+                          <div className="flex items-center gap-2.5">
+                            <div className="p-2 bg-amber-500/15 text-amber-500 rounded-lg border border-amber-500/30">
+                              <ShieldAlert className="w-5 h-5" />
+                            </div>
+                            <div>
+                              <h4 className="font-bold text-sm text-indigo-700 dark:text-indigo-300 flex items-center gap-2 flex-wrap">
+                                <span>{section.profileName}</span>
+                                {section.profileSpec?.partNo && (
+                                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/20">
+                                    {section.profileSpec.partNo}
+                                  </span>
+                                )}
+                                <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                                  ({section.data.length} {isTh ? 'ตัวอย่าง' : 'samples'})
+                                </span>
+                              </h4>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {isTh
+                                  ? `จุดวัดที่ระบุเป็น SC ทั้งหมด ${section.numericPoints.length + section.passFailPoints.length} จุด`
+                                  : `${section.numericPoints.length + section.passFailPoints.length} SC measurement point(s) configured`}
+                              </p>
+                            </div>
+                          </div>
 
-                    <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-                      {/* Width */}
-                      <span className={`px-2.5 py-1 rounded-lg border font-bold ${
-                        isLight ? 'bg-white border-cyan-200 text-cyan-700' : 'bg-slate-900 border-cyan-800 text-cyan-300'
-                      }`}>
-                        W: {activeTrendSpec.widthTarget} ±{activeTrendSpec.widthTolPlus || activeTrendSpec.widthTolMinus} mm
-                      </span>
-                      {/* Height */}
-                      <span className={`px-2.5 py-1 rounded-lg border font-bold ${
-                        isLight ? 'bg-white border-emerald-200 text-emerald-700' : 'bg-slate-900 border-emerald-800 text-emerald-300'
-                      }`}>
-                        H: {activeTrendSpec.heightTarget} ±{activeTrendSpec.heightTolPlus || activeTrendSpec.heightTolMinus} mm
-                      </span>
-                      {/* Length */}
-                      <span className={`px-2.5 py-1 rounded-lg border font-bold ${
-                        isLight ? 'bg-white border-purple-200 text-purple-700' : 'bg-slate-900 border-purple-800 text-purple-300'
-                      }`}>
-                        L: {activeTrendSpec.lengthTarget} ±{activeTrendSpec.lengthTolPlus || activeTrendSpec.lengthTolMinus} mm
-                      </span>
-                      {/* Bending */}
-                      <span className={`px-2.5 py-1 rounded-lg border font-bold ${
-                        isLight ? 'bg-white border-amber-200 text-amber-700' : 'bg-slate-900 border-amber-800 text-amber-300'
-                      }`}>
-                        Bending: ≤ {activeTrendSpec.bendingMax || '-'} mm/m
-                      </span>
-                      {/* Camber */}
-                      <span className={`px-2.5 py-1 rounded-lg border font-bold ${
-                        isLight ? 'bg-white border-pink-200 text-pink-700' : 'bg-slate-900 border-pink-800 text-pink-300'
-                      }`}>
-                        Camber: ≤ {activeTrendSpec.camberMax || '-'} mm/m
-                      </span>
-                      {/* Twist */}
-                      <span className={`px-2.5 py-1 rounded-lg border font-bold ${
-                        isLight ? 'bg-white border-indigo-200 text-indigo-700' : 'bg-slate-900 border-indigo-800 text-indigo-300'
-                      }`}>
-                        Twist: ≤ {activeTrendSpec.twistMax || '-'} mm
-                      </span>
-                    </div>
+                          {/* SC Point Chips */}
+                          <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+                            {section.numericPoints.map(pt => (
+                              <span
+                                key={pt.id}
+                                className={`px-2.5 py-1 rounded-lg border font-bold flex items-center gap-1.5 ${
+                                  isLight ? 'bg-white border-slate-200 text-slate-800' : 'bg-slate-900 border-slate-700 text-slate-200'
+                                }`}
+                              >
+                                <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: pt.color }} />
+                                <span>{pt.name}:</span>
+                                <span className="text-indigo-600 dark:text-indigo-300">{pt.specSummaryText}</span>
+                              </span>
+                            ))}
+                            {section.passFailPoints.map(pf => (
+                              <span
+                                key={pf.id}
+                                className={`px-2.5 py-1 rounded-lg border font-bold ${
+                                  isLight ? 'bg-white border-amber-200 text-amber-800' : 'bg-slate-900 border-amber-800/60 text-amber-300'
+                                }`}
+                              >
+                                {pf.name}: PASS / NG
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Render Numeric SC Point Trend Charts */}
+                        {section.numericPoints.length === 0 && section.passFailPoints.length === 0 ? (
+                          <div className={`p-8 text-center rounded-2xl border border-dashed text-xs ${
+                            isLight ? 'bg-slate-50 border-slate-300 text-slate-500' : 'bg-slate-950/50 border-slate-800 text-slate-400'
+                          }`}>
+                            <ShieldAlert className="w-7 h-7 mx-auto mb-2 opacity-40 text-amber-500" />
+                            <p className="font-semibold">
+                              {isTh
+                                ? `โปรไฟล์ "${section.profileName}" ยังไม่ได้ระบุจุดวัดที่เป็น SC ในหน้าตั้งค่า Profile Spec`
+                                : `Profile "${section.profileName}" has no measurement points marked as SC in Profile Settings`}
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="space-y-5">
+                            {section.numericPoints.map(pt => (
+                              <CuttingParameterRowCard
+                                key={`${section.profileName}-${pt.id}`}
+                                chartId={`${section.profileName}-${pt.id}`}
+                                paramKey={pt.id}
+                                lookupKeys={pt.lookupKeys}
+                                title={pt.name}
+                                thaiTitle={pt.subTitle}
+                                descriptionTh={pt.descriptionTh}
+                                descriptionEn={pt.descriptionEn}
+                                color={pt.color}
+                                data={section.data}
+                                unit={pt.unit}
+                                specTarget={pt.specTarget}
+                                specMin={pt.specMin}
+                                specMax={pt.specMax}
+                                isSC={true}
+                                isCalculated={pt.isCalculated}
+                                formula={pt.formula}
+                                isLight={isLight}
+                                isTh={isTh}
+                              />
+                            ))}
+
+                            {/* Pass/Fail SC Checkpoints Summary (e.g. Appearance, Go/No-Go) */}
+                            {section.passFailPoints.length > 0 && (
+                              <div className={`p-4 rounded-2xl border ${
+                                isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-950/60 border-slate-800'
+                              }`}>
+                                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-3 flex items-center gap-1.5">
+                                  <ShieldAlert className="w-3.5 h-3.5" />
+                                  <span>{isTh ? 'จุดตรวจเช็ค SC แบบ PASS / NG' : 'SC Pass/Fail Checkpoints'}</span>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                  {section.passFailPoints.map(pf => {
+                                    let passCnt = 0;
+                                    let failCnt = 0;
+                                    section.data.forEach(d => {
+                                      let raw = '';
+                                      for (const k of pf.lookupKeys) {
+                                        if (d.passFailValues?.[k]) {
+                                          raw = d.passFailValues[k].toUpperCase();
+                                          break;
+                                        }
+                                      }
+                                      if (!raw) return;
+                                      if (raw === 'PASS' || raw === 'OK') passCnt++;
+                                      else failCnt++;
+                                    });
+                                    const totalPf = passCnt + failCnt;
+                                    const rate = totalPf > 0 ? ((passCnt / totalPf) * 100).toFixed(1) : '-';
+                                    return (
+                                      <div
+                                        key={pf.id}
+                                        className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
+                                          isLight ? 'bg-white border-slate-200' : 'bg-slate-900 border-slate-800'
+                                        }`}
+                                      >
+                                        <div className="min-w-0">
+                                          <div className={`text-xs font-bold truncate ${isLight ? 'text-slate-800' : 'text-slate-200'}`} title={pf.name}>
+                                            {pf.name}
+                                          </div>
+                                          <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+                                            PASS: <span className="text-emerald-600 dark:text-emerald-400 font-bold">{passCnt}</span> • NG:{' '}
+                                            <span className="text-rose-600 dark:text-rose-400 font-bold">{failCnt}</span>
+                                          </div>
+                                        </div>
+                                        <span className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold border ${
+                                          totalPf === 0
+                                            ? (isLight ? 'bg-slate-100 text-slate-500 border-slate-200' : 'bg-slate-800 text-slate-400 border-slate-700')
+                                            : failCnt === 0
+                                              ? (isLight ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-emerald-950/40 text-emerald-400 border-emerald-800')
+                                              : (isLight ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-rose-950/40 text-rose-400 border-rose-800')
+                                        }`}>
+                                          {rate === '-' ? 'No data' : `${rate}%`}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 )}
-
-                {/* 6 DEDICATED FULL-WIDTH PARAMETER ROWS */}
-                <div className="space-y-5">
-                  {/* Row 1: Width (mm) */}
-                  <CuttingParameterRowCard
-                    paramKey="width"
-                    title="Width"
-                    thaiTitle="ความกว้างชิ้นงาน (Width)"
-                    descriptionTh="ค่าความกว้างของการตัดชิ้นงานตามข้อกำหนดมาตรฐาน"
-                    descriptionEn="Part cutting width measurement according to spec"
-                    color="#06b6d4"
-                    data={filteredTrendData}
-                    unit="mm"
-                    specTarget={activeTrendSpec ? parseFloat(activeTrendSpec.widthTarget || '0') || null : null}
-                    specMin={activeTrendSpec ? (parseFloat(activeTrendSpec.widthTarget || '0') - parseFloat(activeTrendSpec.widthTolMinus || '0')) || null : null}
-                    specMax={activeTrendSpec ? (parseFloat(activeTrendSpec.widthTarget || '0') + parseFloat(activeTrendSpec.widthTolPlus || '0')) || null : null}
-                    isLight={isLight}
-                    isTh={isTh}
-                  />
-
-                  {/* Row 2: Height (mm) */}
-                  <CuttingParameterRowCard
-                    paramKey="height"
-                    title="Height"
-                    thaiTitle="ความสูง / ความหนาชิ้นงาน (Height)"
-                    descriptionTh="ค่าความสูงหรือความหนาของชิ้นงานหลังการตัด"
-                    descriptionEn="Part cutting height or thickness measurement"
-                    color="#10b981"
-                    data={filteredTrendData}
-                    unit="mm"
-                    specTarget={activeTrendSpec ? parseFloat(activeTrendSpec.heightTarget || '0') || null : null}
-                    specMin={activeTrendSpec ? (parseFloat(activeTrendSpec.heightTarget || '0') - parseFloat(activeTrendSpec.heightTolMinus || '0')) || null : null}
-                    specMax={activeTrendSpec ? (parseFloat(activeTrendSpec.heightTarget || '0') + parseFloat(activeTrendSpec.heightTolPlus || '0')) || null : null}
-                    isLight={isLight}
-                    isTh={isTh}
-                  />
-
-                  {/* Row 3: Length (mm) */}
-                  <CuttingParameterRowCard
-                    paramKey="length"
-                    title="Length"
-                    thaiTitle="ความยาวการตัด (Cutting Length)"
-                    descriptionTh="ค่าความยาวของชิ้นงานตัดควบคุมพิกัดความเผื่อความยาว"
-                    descriptionEn="Part cutting length within length tolerance limit"
-                    color="#8b5cf6"
-                    data={filteredTrendData}
-                    unit="mm"
-                    specTarget={activeTrendSpec ? parseFloat(activeTrendSpec.lengthTarget || '0') || null : null}
-                    specMin={activeTrendSpec ? (parseFloat(activeTrendSpec.lengthTarget || '0') - parseFloat(activeTrendSpec.lengthTolMinus || '0')) || null : null}
-                    specMax={activeTrendSpec ? (parseFloat(activeTrendSpec.lengthTarget || '0') + parseFloat(activeTrendSpec.lengthTolPlus || '0')) || null : null}
-                    isLight={isLight}
-                    isTh={isTh}
-                  />
-
-                  {/* Row 4: Bending (mm/m) */}
-                  <CuttingParameterRowCard
-                    paramKey="bending"
-                    title="Bending"
-                    thaiTitle="ความโก่งของชิ้นงาน (Bending Deflection)"
-                    descriptionTh="ค่าความโก่งหรือความแอ่นของชิ้นงานต่อเมตร (Bending Tolerance)"
-                    descriptionEn="Bending deflection per meter against maximum limit"
-                    color="#f59e0b"
-                    data={filteredTrendData}
-                    unit="mm/m"
-                    specMax={activeTrendSpec ? parseFloat(activeTrendSpec.bendingMax || '0') || null : null}
-                    isLight={isLight}
-                    isTh={isTh}
-                  />
-
-                  {/* Row 5: Camber (mm/m) */}
-                  <CuttingParameterRowCard
-                    paramKey="camber"
-                    title="Camber"
-                    thaiTitle="ความคดของแนวขอบ (Edge Camber)"
-                    descriptionTh="ค่าความคดตามแนวระนาบของชิ้นงานตัดต่อเมตร (Camber Tolerance)"
-                    descriptionEn="Lateral camber deviation per meter against max spec"
-                    color="#ec4899"
-                    data={filteredTrendData}
-                    unit="mm/m"
-                    specMax={activeTrendSpec ? parseFloat(activeTrendSpec.camberMax || '0') || null : null}
-                    isLight={isLight}
-                    isTh={isTh}
-                  />
-
-                  {/* Row 6: Twist (mm) */}
-                  <CuttingParameterRowCard
-                    paramKey="twist"
-                    title="Twist"
-                    thaiTitle="ความบิดเบี้ยวของชิ้นงาน (Twist Angle / Distortion)"
-                    descriptionTh="ค่าการบิดของระนาบชิ้นงานตัดไม่เกินค่ามาตรฐานที่กำหนด"
-                    descriptionEn="Angular twist or torsional distortion against max limit"
-                    color="#6366f1"
-                    data={filteredTrendData}
-                    unit="mm"
-                    specMax={activeTrendSpec ? parseFloat(activeTrendSpec.twistMax || '0') || null : null}
-                    isLight={isLight}
-                    isTh={isTh}
-                  />
-                </div>
               </div>
             </>
           ) : (
