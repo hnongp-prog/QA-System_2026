@@ -264,7 +264,7 @@ export const BilletIncomingApp: React.FC<BilletIncomingAppProps> = ({
   const [activeBatchPrintItems, setActiveBatchPrintItems] = useState<BilletInspectionItem[] | null>(null);
   const [batchPrintQuantities, setBatchPrintQuantities] = useState<Record<string, number>>({});
   const [selectedHistoryIds, setSelectedHistoryIds] = useState<string[]>([]);
-  const [batchPrintLayout, setBatchPrintLayout] = useState<'roll' | 'grid'>('roll');
+  const [batchPrintLayout, setBatchPrintLayout] = useState<'roll' | 'grid8' | 'grid4'>('roll');
   const [batchCopiedInfo, setBatchCopiedInfo] = useState(false);
   const [qrDataMode, setQrDataMode] = useState<QrDataMode>('full');
   const [zoomQrPayload, setZoomQrPayload] = useState<{
@@ -1034,7 +1034,8 @@ export const BilletIncomingApp: React.FC<BilletIncomingAppProps> = ({
   const generateTagContentHtml = (
     item: BilletInspectionItem, 
     mode: QrDataMode = qrDataMode,
-    bundleInfo?: { index: number; total: number }
+    bundleInfo?: { index: number; total: number },
+    compact: boolean = false
   ) => {
     const spec = findMatchingSpec(item.grade);
     const tagColor = spec?.color || "#2563eb";
@@ -1043,25 +1044,25 @@ export const BilletIncomingApp: React.FC<BilletIncomingAppProps> = ({
     const qrSvg = generateQrSvgString(getBilletQrPayload(item, mode), { margin: 4 });
 
     return `
-      <div class="tag-box" style="border: 2.5px solid ${tagColor};">
-        <div class="header" style="background: ${tagColor}; display: flex; justify-content: space-between; align-items: center; padding: 4px 8px;">
+      <div class="tag-box" style="border: ${compact ? '2px' : '2.5px'} solid ${tagColor};">
+        <div class="header" style="background: ${tagColor}; display: flex; justify-content: space-between; align-items: center;">
           <span>QUALITY APPROVED BILLET TAG</span>
-          ${bundleInfo && bundleInfo.total > 1 ? `<span style="background: rgba(0,0,0,0.25); font-size: 10px; padding: 1px 6px; border-radius: 4px; font-weight: bold; letter-spacing: 0.5px;">BUNDLE ${bundleInfo.index}/${bundleInfo.total}</span>` : ''}
+          ${bundleInfo && bundleInfo.total > 1 ? `<span class="bundle-pill">BUNDLE ${bundleInfo.index}/${bundleInfo.total}</span>` : ''}
         </div>
         <div class="body-grid">
           <div class="qr-placeholder">
             <div class="qr-svg-wrap">
               ${qrSvg}
             </div>
-            <span style="font-size: 7.5px; font-weight: bold; margin-top: 1px; font-family: monospace; max-width: 86px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${item.heat_number || '-'}</span>
+            <span class="qr-heat-label">${item.heat_number || '-'}</span>
           </div>
           <div class="details">
-            <div><strong>HEAT NO:</strong> <span style="font-family: monospace; font-size:12px; font-weight:bold;">${item.heat_number || '-'}</span></div>
-            <div><strong>GRADE:</strong> <span style="font-size:12px; font-weight:bold; color:${tagColor}">${item.grade || '-'}</span></div>
+            <div><strong>HEAT NO:</strong> <span class="heat-val">${item.heat_number || '-'}</span></div>
+            <div><strong>GRADE:</strong> <span class="grade-val" style="color:${tagColor}">${item.grade || '-'}</span></div>
             <div><strong>SIZE:</strong> ${item.billet_size || '-'}</div>
             <div><strong>SUPPLIER:</strong> ${item.supplier_name || '-'}</div>
             <div><strong>QTY / WT:</strong> ${item.quantity_pcs || '0'} pcs / ${item.weight_kg || '0'} kg</div>
-            ${bundleInfo && bundleInfo.total > 1 ? `<div><strong>BUNDLE:</strong> <span style="font-weight:bold; color:${tagColor};">มัดที่ ${bundleInfo.index} จาก ${bundleInfo.total} มัด (Bundle ${bundleInfo.index} of ${bundleInfo.total})</span></div>` : ''}
+            ${bundleInfo && bundleInfo.total > 1 ? `<div><strong>BUNDLE:</strong> <span style="font-weight:bold; color:${tagColor};">${compact ? `มัดที่ ${bundleInfo.index}/${bundleInfo.total}` : `มัดที่ ${bundleInfo.index} จาก ${bundleInfo.total} มัด (Bundle ${bundleInfo.index} of ${bundleInfo.total})`}</span></div>` : ''}
             <div><strong>INSPECTOR:</strong> ${item.inspector_name || 'QA Team'}</div>
             <div><strong>STATUS:</strong> <span class="badge" style="background: ${isPass ? '#10b981' : '#ef4444'};">${jg}</span></div>
           </div>
@@ -1080,10 +1081,14 @@ export const BilletIncomingApp: React.FC<BilletIncomingAppProps> = ({
   // Generate Print Tag HTML (Single or Batch with page breaks)
   const generateMultipleTagsHtml = (
     tagEntries: BilletTagPrintEntry[], 
-    layout: 'roll' | 'grid' = 'roll', 
+    layout: 'roll' | 'grid8' | 'grid4' = 'roll', 
     mode: QrDataMode = qrDataMode
   ) => {
-    const isGrid = layout === 'grid';
+    const isGrid8 = layout === 'grid8';
+    const isGrid4 = layout === 'grid4';
+    const isGrid = isGrid8 || isGrid4;
+    const perPage = isGrid8 ? 8 : 4;
+
     return `
       <!DOCTYPE html>
       <html>
@@ -1093,12 +1098,60 @@ export const BilletIncomingApp: React.FC<BilletIncomingAppProps> = ({
           <style>
             * { box-sizing: border-box; }
             body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 0; background: #fff; color: #000; }
-            ${isGrid ? `
+            ${isGrid8 ? `
+              @page { size: A4 portrait; margin: 6mm; }
+              .grid-page {
+                page-break-after: always;
+                break-after: page;
+                width: 100%;
+                height: 278mm;
+              }
+              .grid-page:last-child {
+                page-break-after: auto;
+                break-after: auto;
+              }
+              .sheet-grid {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                grid-template-rows: repeat(4, minmax(0, 1fr));
+                gap: 4mm;
+                height: 100%;
+              }
+              .tag-box {
+                border-radius: 7px;
+                padding: 5px 7px;
+                background: #fff;
+                page-break-inside: avoid;
+                break-inside: avoid;
+                height: 100%;
+                overflow: hidden;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+              }
+              .header { color: #fff; text-align: center; font-weight: 800; padding: 2.5px 6px; border-radius: 4px; font-size: 9.5px; letter-spacing: 0.4px; flex-shrink: 0; }
+              .bundle-pill { background: rgba(0,0,0,0.25); font-size: 8px; padding: 1px 4px; border-radius: 3px; font-weight: bold; }
+              .body-grid { display: flex; margin-top: 4px; gap: 6px; align-items: center; flex: 1; min-height: 0; }
+              .qr-placeholder { width: 68px; min-width: 68px; height: 68px; border: 1.5px solid #000; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #ffffff; text-align: center; border-radius: 5px; padding: 2px; box-sizing: border-box; }
+              .qr-placeholder .qr-svg-wrap { width: 54px; height: 54px; display: flex; align-items: center; justify-content: center; }
+              .qr-placeholder .qr-svg-wrap svg { width: 100%; height: 100%; display: block; }
+              .qr-heat-label { font-size: 6.5px; font-weight: bold; margin-top: 1px; font-family: monospace; max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+              .details { flex: 1; min-width: 0; font-size: 8.5px; line-height: 1.28; }
+              .details > div { margin-bottom: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+              .heat-val { font-family: monospace; font-size: 10px; font-weight: bold; }
+              .grade-val { font-size: 10px; font-weight: bold; }
+              .badge { display: inline-block; padding: 0.5px 5px; font-weight: bold; border-radius: 3px; color: white; font-size: 8px; }
+              .chem-row { font-size: 7.5px; font-family: monospace; background: #f1f5f9; padding: 2px 5px; border-radius: 3px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+              .footer { margin-top: 3px; border-top: 1px dashed #cbd5e1; padding-top: 2px; font-size: 6.5px; color: #64748b; text-align: center; flex-shrink: 0; }
+            ` : isGrid4 ? `
               @page { size: A4 portrait; margin: 10mm; }
               .grid-page {
                 page-break-after: always;
                 break-after: page;
-                margin-bottom: 24px;
+              }
+              .grid-page:last-child {
+                page-break-after: auto;
+                break-after: auto;
               }
               .sheet-grid {
                 display: grid;
@@ -1106,6 +1159,20 @@ export const BilletIncomingApp: React.FC<BilletIncomingAppProps> = ({
                 gap: 12px;
               }
               .tag-box { border-radius: 10px; padding: 10px; background: #fff; page-break-inside: avoid; }
+              .header { color: #fff; text-align: center; font-weight: 800; padding: 4px 8px; border-radius: 6px; font-size: 13px; letter-spacing: 0.5px; }
+              .bundle-pill { background: rgba(0,0,0,0.25); font-size: 10px; padding: 1px 6px; border-radius: 4px; font-weight: bold; letter-spacing: 0.5px; }
+              .body-grid { display: flex; margin-top: 8px; gap: 8px; align-items: stretch; }
+              .qr-placeholder { width: 90px; min-width: 90px; height: 90px; border: 1.5px solid #000; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #ffffff; text-align: center; border-radius: 6px; padding: 2px; box-sizing: border-box; }
+              .qr-placeholder .qr-svg-wrap { width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; }
+              .qr-placeholder .qr-svg-wrap svg { width: 100%; height: 100%; display: block; }
+              .qr-heat-label { font-size: 7.5px; font-weight: bold; margin-top: 1px; font-family: monospace; max-width: 86px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+              .details { flex: 1; font-size: 10.5px; line-height: 1.4; }
+              .details > div { margin-bottom: 2px; }
+              .heat-val { font-family: monospace; font-size: 12px; font-weight: bold; }
+              .grade-val { font-size: 12px; font-weight: bold; }
+              .badge { display: inline-block; padding: 1px 6px; font-weight: bold; border-radius: 4px; color: white; font-size: 9.5px; }
+              .chem-row { font-size: 8.5px; font-family: monospace; background: #f1f5f9; padding: 3px 6px; border-radius: 4px; margin-top: 6px; }
+              .footer { margin-top: 6px; border-top: 1px dashed #cbd5e1; padding-top: 3px; font-size: 7.5px; color: #64748b; text-align: center; }
             ` : `
               @page { size: 100mm 100mm; margin: 0; }
               .tag-page {
@@ -1119,18 +1186,26 @@ export const BilletIncomingApp: React.FC<BilletIncomingAppProps> = ({
                 height: 100mm;
                 box-sizing: border-box;
               }
+              .tag-page:last-child {
+                page-break-after: auto;
+                break-after: auto;
+              }
               .tag-box { border-radius: 12px; padding: 12px; width: 100%; max-width: 360px; margin: 0 auto; background: #fff; }
+              .header { color: #fff; text-align: center; font-weight: 800; padding: 4px 8px; border-radius: 6px; font-size: 13px; letter-spacing: 0.5px; }
+              .bundle-pill { background: rgba(0,0,0,0.25); font-size: 10px; padding: 1px 6px; border-radius: 4px; font-weight: bold; letter-spacing: 0.5px; }
+              .body-grid { display: flex; margin-top: 8px; gap: 8px; align-items: stretch; }
+              .qr-placeholder { width: 90px; min-width: 90px; height: 90px; border: 1.5px solid #000; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #ffffff; text-align: center; border-radius: 6px; padding: 2px; box-sizing: border-box; }
+              .qr-placeholder .qr-svg-wrap { width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; }
+              .qr-placeholder .qr-svg-wrap svg { width: 100%; height: 100%; display: block; }
+              .qr-heat-label { font-size: 7.5px; font-weight: bold; margin-top: 1px; font-family: monospace; max-width: 86px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+              .details { flex: 1; font-size: 10.5px; line-height: 1.4; }
+              .details > div { margin-bottom: 2px; }
+              .heat-val { font-family: monospace; font-size: 12px; font-weight: bold; }
+              .grade-val { font-size: 12px; font-weight: bold; }
+              .badge { display: inline-block; padding: 1px 6px; font-weight: bold; border-radius: 4px; color: white; font-size: 9.5px; }
+              .chem-row { font-size: 8.5px; font-family: monospace; background: #f1f5f9; padding: 3px 6px; border-radius: 4px; margin-top: 6px; }
+              .footer { margin-top: 6px; border-top: 1px dashed #cbd5e1; padding-top: 3px; font-size: 7.5px; color: #64748b; text-align: center; }
             `}
-            .header { color: #fff; text-align: center; font-weight: 800; padding: 6px 4px; border-radius: 6px; font-size: 13px; letter-spacing: 0.5px; }
-            .body-grid { display: flex; margin-top: 8px; gap: 8px; align-items: stretch; }
-            .qr-placeholder { width: 90px; min-width: 90px; height: 90px; border: 1.5px solid #000; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #ffffff; text-align: center; border-radius: 6px; padding: 2px; box-sizing: border-box; }
-            .qr-placeholder .qr-svg-wrap { width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; }
-            .qr-placeholder .qr-svg-wrap svg { width: 100%; height: 100%; display: block; }
-            .details { flex: 1; font-size: 10.5px; line-height: 1.4; }
-            .details > div { margin-bottom: 2px; }
-            .badge { display: inline-block; padding: 1px 6px; font-weight: bold; border-radius: 4px; color: white; font-size: 9.5px; }
-            .chem-row { font-size: 8.5px; font-family: monospace; background: #f1f5f9; padding: 3px 6px; border-radius: 4px; margin-top: 6px; }
-            .footer { margin-top: 6px; border-top: 1px dashed #cbd5e1; padding-top: 3px; font-size: 7.5px; color: #64748b; text-align: center; }
             @media print {
               body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
             }
@@ -1138,13 +1213,14 @@ export const BilletIncomingApp: React.FC<BilletIncomingAppProps> = ({
         </head>
         <body>
           ${isGrid ? (
-            chunkArray(tagEntries, 4).map(chunk => `
+            chunkArray(tagEntries, perPage).map(chunk => `
               <div class="grid-page">
                 <div class="sheet-grid">
                   ${chunk.map(entry => generateTagContentHtml(
                     entry.item, 
                     mode, 
-                    entry.bundleTotal && entry.bundleTotal > 1 ? { index: entry.bundleIndex || 1, total: entry.bundleTotal } : undefined
+                    entry.bundleTotal && entry.bundleTotal > 1 ? { index: entry.bundleIndex || 1, total: entry.bundleTotal } : undefined,
+                    isGrid8
                   )).join('')}
                 </div>
               </div>
@@ -1155,7 +1231,8 @@ export const BilletIncomingApp: React.FC<BilletIncomingAppProps> = ({
                 ${generateTagContentHtml(
                   entry.item, 
                   mode, 
-                  entry.bundleTotal && entry.bundleTotal > 1 ? { index: entry.bundleIndex || 1, total: entry.bundleTotal } : undefined
+                  entry.bundleTotal && entry.bundleTotal > 1 ? { index: entry.bundleIndex || 1, total: entry.bundleTotal } : undefined,
+                  false
                 )}
               </div>
             `).join('')
@@ -1172,7 +1249,7 @@ export const BilletIncomingApp: React.FC<BilletIncomingAppProps> = ({
   // Direct Print for Single or Multiple Tags via hidden iframe
   const triggerDirectMultiplePrint = (
     items: BilletInspectionItem[], 
-    layout: 'roll' | 'grid' = 'roll', 
+    layout: 'roll' | 'grid8' | 'grid4' = 'roll', 
     mode: QrDataMode = qrDataMode,
     quantitiesMap?: Record<string, number>
   ) => {
@@ -3926,7 +4003,7 @@ export const BilletIncomingApp: React.FC<BilletIncomingAppProps> = ({
                   <span className={`text-xs font-bold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
                     {isTh ? 'รูปแบบการพิมพ์:' : 'Print Layout:'}
                   </span>
-                  <div className="inline-flex rounded-xl p-1 bg-slate-200/70 dark:bg-slate-800 border border-slate-300 dark:border-slate-700">
+                  <div className="inline-flex flex-wrap rounded-xl p-1 bg-slate-200/70 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 gap-0.5">
                     <button
                       type="button"
                       onClick={() => setBatchPrintLayout('roll')}
@@ -3940,14 +4017,25 @@ export const BilletIncomingApp: React.FC<BilletIncomingAppProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setBatchPrintLayout('grid')}
+                      onClick={() => setBatchPrintLayout('grid8')}
                       className={`px-3 py-1 text-xs font-bold rounded-lg transition ${
-                        batchPrintLayout === 'grid'
+                        batchPrintLayout === 'grid8'
                           ? 'bg-blue-600 text-white shadow-xs'
                           : isLight ? 'text-slate-700 hover:text-slate-900' : 'text-slate-300 hover:text-white'
                       }`}
                     >
-                      📄 {isTh ? 'กระดาษ A4 (4 แท็ก/หน้า)' : 'A4 Sheet Grid (4/page)'}
+                      📄 {isTh ? 'กระดาษ A4 (8 แท็ก/หน้า)' : 'A4 Sheet (8/page)'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBatchPrintLayout('grid4')}
+                      className={`px-3 py-1 text-xs font-bold rounded-lg transition ${
+                        batchPrintLayout === 'grid4'
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : isLight ? 'text-slate-700 hover:text-slate-900' : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      📄 {isTh ? 'กระดาษ A4 (4 แท็ก/หน้า)' : 'A4 Sheet (4/page)'}
                     </button>
                   </div>
                 </div>
@@ -4012,6 +4100,11 @@ export const BilletIncomingApp: React.FC<BilletIncomingAppProps> = ({
                 </span>
                 <span className={isLight ? 'text-emerald-700' : 'text-emerald-400'}>
                   {isTh ? 'แท็กที่จะพิมพ์:' : 'Total Tags:'} <strong className="font-bold text-sm">{totalBatchTagsCount}</strong>
+                  {batchPrintLayout !== 'roll' && (
+                    <span className="ml-1 text-[11px] opacity-85">
+                      ({Math.ceil(totalBatchTagsCount / (batchPrintLayout === 'grid8' ? 8 : 4))} {isTh ? 'หน้า A4' : 'A4 pg'})
+                    </span>
+                  )}
                 </span>
                 <span className={isLight ? 'text-slate-600' : 'text-slate-400'}>
                   Qty: <strong className={isLight ? 'text-slate-900' : 'text-white'}>
@@ -4209,8 +4302,8 @@ export const BilletIncomingApp: React.FC<BilletIncomingAppProps> = ({
                 <Printer className="w-4 h-4" />
                 <span>
                   {isTh 
-                    ? `สั่งพิมพ์ทั้งหมด ${totalBatchTagsCount} แท็กทันที (${activeBatchPrintItems.length} Heats) (${batchPrintLayout === 'roll' ? 'ม้วนสติกเกอร์' : 'กระดาษ A4'})` 
-                    : `Print All ${totalBatchTagsCount} Tags (${activeBatchPrintItems.length} Heats) (${batchPrintLayout === 'roll' ? 'Roll' : 'A4 Sheet'})`}
+                    ? `สั่งพิมพ์ทั้งหมด ${totalBatchTagsCount} แท็กทันที (${activeBatchPrintItems.length} Heats) (${batchPrintLayout === 'roll' ? 'ม้วนสติกเกอร์' : batchPrintLayout === 'grid8' ? 'กระดาษ A4 - 8 ใบ/หน้า' : 'กระดาษ A4 - 4 ใบ/หน้า'})` 
+                    : `Print All ${totalBatchTagsCount} Tags (${activeBatchPrintItems.length} Heats) (${batchPrintLayout === 'roll' ? 'Roll' : batchPrintLayout === 'grid8' ? 'A4 8/page' : 'A4 4/page'})`}
                 </span>
               </button>
 
