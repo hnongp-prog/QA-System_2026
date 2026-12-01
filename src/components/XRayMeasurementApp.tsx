@@ -1059,7 +1059,18 @@ export const XRayMeasurementApp: React.FC<XRayMeasurementAppProps> = ({
     return String(val);
   };
 
+  const hasAnySpecValue = (vals: Array<string | undefined>) =>
+    vals.some(v => v !== undefined && v !== null && String(v).trim() !== '');
+
   const selectProfile = (profile: XRayProfileSpec) => {
+    const hasProfileSetting = hasAnySpecValue([
+      profile.settingRaUp, profile.settingRaLo,
+      profile.settingRzUp, profile.settingRzLo,
+      profile.settingFluxMinUp, profile.settingFluxMinLo,
+      profile.settingFluxMaxUp, profile.settingFluxMaxLo,
+      profile.settingCoverageLimitUp, profile.settingCoverageLimitLo,
+    ]);
+
     setHeaderInfo(prev => ({
       ...prev,
       profileName: profile.name,
@@ -1074,17 +1085,17 @@ export const XRayMeasurementApp: React.FC<XRayMeasurementAppProps> = ({
       requirementFluxMaxLo: formatSpecValue(profile.fluxMaxLo),
       requirementCoverageLimitUp: formatSpecValue(profile.coverageLimitUp),
       requirementCoverageLimitLo: formatSpecValue(profile.coverageLimitLo),
-      // Setting Specs (fallback to mass spec if not specified)
-      requirementSettingRaUp: formatSpecValue(profile.settingRaUp || profile.raUp),
-      requirementSettingRaLo: formatSpecValue(profile.settingRaLo || profile.raLo),
-      requirementSettingRzUp: formatSpecValue(profile.settingRzUp || profile.rzUp),
-      requirementSettingRzLo: formatSpecValue(profile.settingRzLo || profile.rzLo),
-      requirementSettingFluxMinUp: formatSpecValue(profile.settingFluxMinUp || profile.fluxMinUp),
-      requirementSettingFluxMinLo: formatSpecValue(profile.settingFluxMinLo || profile.fluxMinLo),
-      requirementSettingFluxMaxUp: formatSpecValue(profile.settingFluxMaxUp || profile.fluxMaxUp),
-      requirementSettingFluxMaxLo: formatSpecValue(profile.settingFluxMaxLo || profile.fluxMaxLo),
-      requirementSettingCoverageLimitUp: formatSpecValue(profile.settingCoverageLimitUp || profile.coverageLimitUp),
-      requirementSettingCoverageLimitLo: formatSpecValue(profile.settingCoverageLimitLo || profile.coverageLimitLo)
+      // Setting Specs (only fallback to mass spec if no setting specs were configured)
+      requirementSettingRaUp: formatSpecValue(hasProfileSetting ? profile.settingRaUp : profile.raUp),
+      requirementSettingRaLo: formatSpecValue(hasProfileSetting ? profile.settingRaLo : profile.raLo),
+      requirementSettingRzUp: formatSpecValue(hasProfileSetting ? profile.settingRzUp : profile.rzUp),
+      requirementSettingRzLo: formatSpecValue(hasProfileSetting ? profile.settingRzLo : profile.rzLo),
+      requirementSettingFluxMinUp: formatSpecValue(hasProfileSetting ? profile.settingFluxMinUp : profile.fluxMinUp),
+      requirementSettingFluxMinLo: formatSpecValue(hasProfileSetting ? profile.settingFluxMinLo : profile.fluxMinLo),
+      requirementSettingFluxMaxUp: formatSpecValue(hasProfileSetting ? profile.settingFluxMaxUp : profile.fluxMaxUp),
+      requirementSettingFluxMaxLo: formatSpecValue(hasProfileSetting ? profile.settingFluxMaxLo : profile.fluxMaxLo),
+      requirementSettingCoverageLimitUp: formatSpecValue(hasProfileSetting ? profile.settingCoverageLimitUp : profile.coverageLimitUp),
+      requirementSettingCoverageLimitLo: formatSpecValue(hasProfileSetting ? profile.settingCoverageLimitLo : profile.coverageLimitLo)
     }));
     setProfileStatus('found');
   };
@@ -1093,6 +1104,13 @@ export const XRayMeasurementApp: React.FC<XRayMeasurementAppProps> = ({
     if (headerInfo.profileName) {
       const match = savedProfiles.find(p => p.name.toLowerCase() === headerInfo.profileName.toLowerCase());
       if (match) {
+        const hasProfileSetting = hasAnySpecValue([
+          match.settingRaUp, match.settingRaLo,
+          match.settingRzUp, match.settingRzLo,
+          match.settingFluxMinUp, match.settingFluxMinLo,
+          match.settingFluxMaxUp, match.settingFluxMaxLo,
+          match.settingCoverageLimitUp, match.settingCoverageLimitLo,
+        ]);
         setHeaderInfo(prev => ({
           ...prev,
           requirementRaUp: formatSpecValue(match.raUp),
@@ -1105,16 +1123,16 @@ export const XRayMeasurementApp: React.FC<XRayMeasurementAppProps> = ({
           requirementFluxMaxLo: formatSpecValue(match.fluxMaxLo),
           requirementCoverageLimitUp: formatSpecValue(match.coverageLimitUp),
           requirementCoverageLimitLo: formatSpecValue(match.coverageLimitLo),
-          requirementSettingRaUp: formatSpecValue(match.settingRaUp || match.raUp),
-          requirementSettingRaLo: formatSpecValue(match.settingRaLo || match.raLo),
-          requirementSettingRzUp: formatSpecValue(match.settingRzUp || match.rzUp),
-          requirementSettingRzLo: formatSpecValue(match.settingRzLo || match.rzLo),
-          requirementSettingFluxMinUp: formatSpecValue(match.settingFluxMinUp || match.fluxMinUp),
-          requirementSettingFluxMinLo: formatSpecValue(match.settingFluxMinLo || match.fluxMinLo),
-          requirementSettingFluxMaxUp: formatSpecValue(match.settingFluxMaxUp || match.fluxMaxUp),
-          requirementSettingFluxMaxLo: formatSpecValue(match.settingFluxMaxLo || match.fluxMaxLo),
-          requirementSettingCoverageLimitUp: formatSpecValue(match.settingCoverageLimitUp || match.coverageLimitUp),
-          requirementSettingCoverageLimitLo: formatSpecValue(match.settingCoverageLimitLo || match.coverageLimitLo)
+          requirementSettingRaUp: formatSpecValue(hasProfileSetting ? match.settingRaUp : match.raUp),
+          requirementSettingRaLo: formatSpecValue(hasProfileSetting ? match.settingRaLo : match.raLo),
+          requirementSettingRzUp: formatSpecValue(hasProfileSetting ? match.settingRzUp : match.rzUp),
+          requirementSettingRzLo: formatSpecValue(hasProfileSetting ? match.settingRzLo : match.rzLo),
+          requirementSettingFluxMinUp: formatSpecValue(hasProfileSetting ? match.settingFluxMinUp : match.fluxMinUp),
+          requirementSettingFluxMinLo: formatSpecValue(hasProfileSetting ? match.settingFluxMinLo : match.fluxMinLo),
+          requirementSettingFluxMaxUp: formatSpecValue(hasProfileSetting ? match.settingFluxMaxUp : match.fluxMaxUp),
+          requirementSettingFluxMaxLo: formatSpecValue(hasProfileSetting ? match.settingFluxMaxLo : match.fluxMaxLo),
+          requirementSettingCoverageLimitUp: formatSpecValue(hasProfileSetting ? match.settingCoverageLimitUp : match.coverageLimitUp),
+          requirementSettingCoverageLimitLo: formatSpecValue(hasProfileSetting ? match.settingCoverageLimitLo : match.coverageLimitLo)
         }));
         setProfileStatus('found');
       } else {
@@ -1129,26 +1147,34 @@ export const XRayMeasurementApp: React.FC<XRayMeasurementAppProps> = ({
       return;
     }
 
+    const hasAnySettingInput = hasAnySpecValue([
+      headerInfo.requirementSettingRaUp, headerInfo.requirementSettingRaLo,
+      headerInfo.requirementSettingRzUp, headerInfo.requirementSettingRzLo,
+      headerInfo.requirementSettingFluxMinUp, headerInfo.requirementSettingFluxMinLo,
+      headerInfo.requirementSettingFluxMaxUp, headerInfo.requirementSettingFluxMaxLo,
+      headerInfo.requirementSettingCoverageLimitUp, headerInfo.requirementSettingCoverageLimitLo,
+    ]);
+
     const newProfile: XRayProfileSpec = {
       name: headerInfo.profileName.trim(),
       // Mass specs
-      raUp: headerInfo.requirementRaUp, raLo: headerInfo.requirementRaLo,
-      rzUp: headerInfo.requirementRzUp, rzLo: headerInfo.requirementRzLo,
-      fluxMinUp: headerInfo.requirementFluxMinUp, fluxMinLo: headerInfo.requirementFluxMinLo,
-      fluxMaxUp: headerInfo.requirementFluxMaxUp, fluxMaxLo: headerInfo.requirementFluxMaxLo,
-      coverageLimitUp: headerInfo.requirementCoverageLimitUp,
-      coverageLimitLo: headerInfo.requirementCoverageLimitLo,
-      // Setting specs
-      settingRaUp: headerInfo.requirementSettingRaUp || headerInfo.requirementRaUp,
-      settingRaLo: headerInfo.requirementSettingRaLo || headerInfo.requirementRaLo,
-      settingRzUp: headerInfo.requirementSettingRzUp || headerInfo.requirementRzUp,
-      settingRzLo: headerInfo.requirementSettingRzLo || headerInfo.requirementRzLo,
-      settingFluxMinUp: headerInfo.requirementSettingFluxMinUp || headerInfo.requirementFluxMinUp,
-      settingFluxMinLo: headerInfo.requirementSettingFluxMinLo || headerInfo.requirementFluxMinLo,
-      settingFluxMaxUp: headerInfo.requirementSettingFluxMaxUp || headerInfo.requirementFluxMaxUp,
-      settingFluxMaxLo: headerInfo.requirementSettingFluxMaxLo || headerInfo.requirementFluxMaxLo,
-      settingCoverageLimitUp: headerInfo.requirementSettingCoverageLimitUp || headerInfo.requirementCoverageLimitUp,
-      settingCoverageLimitLo: headerInfo.requirementSettingCoverageLimitLo || headerInfo.requirementCoverageLimitLo,
+      raUp: headerInfo.requirementRaUp || '0', raLo: headerInfo.requirementRaLo || '0',
+      rzUp: headerInfo.requirementRzUp || '0', rzLo: headerInfo.requirementRzLo || '0',
+      fluxMinUp: headerInfo.requirementFluxMinUp || '0', fluxMinLo: headerInfo.requirementFluxMinLo || '0',
+      fluxMaxUp: headerInfo.requirementFluxMaxUp || '0', fluxMaxLo: headerInfo.requirementFluxMaxLo || '0',
+      coverageLimitUp: headerInfo.requirementCoverageLimitUp || '0',
+      coverageLimitLo: headerInfo.requirementCoverageLimitLo || '0',
+      // Setting specs (preserve explicit 0/empty when Setting was configured; otherwise default to Mass)
+      settingRaUp: hasAnySettingInput ? (headerInfo.requirementSettingRaUp || '0') : (headerInfo.requirementRaUp || '0'),
+      settingRaLo: hasAnySettingInput ? (headerInfo.requirementSettingRaLo || '0') : (headerInfo.requirementRaLo || '0'),
+      settingRzUp: hasAnySettingInput ? (headerInfo.requirementSettingRzUp || '0') : (headerInfo.requirementRzUp || '0'),
+      settingRzLo: hasAnySettingInput ? (headerInfo.requirementSettingRzLo || '0') : (headerInfo.requirementRzLo || '0'),
+      settingFluxMinUp: hasAnySettingInput ? (headerInfo.requirementSettingFluxMinUp || '0') : (headerInfo.requirementFluxMinUp || '0'),
+      settingFluxMinLo: hasAnySettingInput ? (headerInfo.requirementSettingFluxMinLo || '0') : (headerInfo.requirementFluxMinLo || '0'),
+      settingFluxMaxUp: hasAnySettingInput ? (headerInfo.requirementSettingFluxMaxUp || '0') : (headerInfo.requirementFluxMaxUp || '0'),
+      settingFluxMaxLo: hasAnySettingInput ? (headerInfo.requirementSettingFluxMaxLo || '0') : (headerInfo.requirementFluxMaxLo || '0'),
+      settingCoverageLimitUp: hasAnySettingInput ? (headerInfo.requirementSettingCoverageLimitUp || '0') : (headerInfo.requirementCoverageLimitUp || '0'),
+      settingCoverageLimitLo: hasAnySettingInput ? (headerInfo.requirementSettingCoverageLimitLo || '0') : (headerInfo.requirementCoverageLimitLo || '0'),
     };
 
     setSavedProfiles(prev => {
@@ -1183,18 +1209,115 @@ export const XRayMeasurementApp: React.FC<XRayMeasurementAppProps> = ({
   const getItemActiveSpecs = (stage: 'SETTING' | 'MASS' = 'SETTING') => {
     const isSetting = stage === 'SETTING';
     return {
-      znMinUp: isSetting ? (headerInfo.requirementSettingRaUp || headerInfo.requirementRaUp) : headerInfo.requirementRaUp,
-      znMaxUp: isSetting ? (headerInfo.requirementSettingRzUp || headerInfo.requirementRzUp) : headerInfo.requirementRzUp,
-      znMinLo: isSetting ? (headerInfo.requirementSettingRaLo || headerInfo.requirementRaLo) : headerInfo.requirementRaLo,
-      znMaxLo: isSetting ? (headerInfo.requirementSettingRzLo || headerInfo.requirementRzLo) : headerInfo.requirementRzLo,
-      fluxMinUp: isSetting ? (headerInfo.requirementSettingFluxMinUp || headerInfo.requirementFluxMinUp) : headerInfo.requirementFluxMinUp,
-      fluxMaxUp: isSetting ? (headerInfo.requirementSettingFluxMaxUp || headerInfo.requirementFluxMaxUp) : headerInfo.requirementFluxMaxUp,
-      fluxMinLo: isSetting ? (headerInfo.requirementSettingFluxMinLo || headerInfo.requirementFluxMinLo) : headerInfo.requirementFluxMinLo,
-      fluxMaxLo: isSetting ? (headerInfo.requirementSettingFluxMaxLo || headerInfo.requirementFluxMaxLo) : headerInfo.requirementFluxMaxLo,
-      coverageUp: isSetting ? (headerInfo.requirementSettingCoverageLimitUp || headerInfo.requirementCoverageLimitUp) : headerInfo.requirementCoverageLimitUp,
-      coverageLo: isSetting ? (headerInfo.requirementSettingCoverageLimitLo || headerInfo.requirementCoverageLimitLo) : headerInfo.requirementCoverageLimitLo,
+      znMinUp: isSetting ? headerInfo.requirementSettingRaUp : headerInfo.requirementRaUp,
+      znMaxUp: isSetting ? headerInfo.requirementSettingRzUp : headerInfo.requirementRzUp,
+      znMinLo: isSetting ? headerInfo.requirementSettingRaLo : headerInfo.requirementRaLo,
+      znMaxLo: isSetting ? headerInfo.requirementSettingRzLo : headerInfo.requirementRzLo,
+      fluxMinUp: isSetting ? headerInfo.requirementSettingFluxMinUp : headerInfo.requirementFluxMinUp,
+      fluxMaxUp: isSetting ? headerInfo.requirementSettingFluxMaxUp : headerInfo.requirementFluxMaxUp,
+      fluxMinLo: isSetting ? headerInfo.requirementSettingFluxMinLo : headerInfo.requirementFluxMinLo,
+      fluxMaxLo: isSetting ? headerInfo.requirementSettingFluxMaxLo : headerInfo.requirementFluxMaxLo,
+      coverageUp: isSetting ? headerInfo.requirementSettingCoverageLimitUp : headerInfo.requirementCoverageLimitUp,
+      coverageLo: isSetting ? headerInfo.requirementSettingCoverageLimitLo : headerInfo.requirementCoverageLimitLo,
     };
   };
+
+  // Determine which measurement fields are active (spec > 0) for a given stage; if no profile selected, show all
+  const getActiveFieldFlags = (stage: 'SETTING' | 'MASS' = 'SETTING') => {
+    if (!headerInfo.profileName.trim()) {
+      return {
+        znUp: true,
+        znLo: true,
+        fluxUp: true,
+        fluxLo: true,
+        covUp: true,
+        covLo: true,
+        anyZn: true,
+        anyFlux: true,
+        anyCov: true,
+      };
+    }
+    const activeSpec = getItemActiveSpecs(stage);
+    const znUp = (parseFloat(activeSpec.znMinUp) || 0) > 0 || (parseFloat(activeSpec.znMaxUp) || 0) > 0;
+    const znLo = (parseFloat(activeSpec.znMinLo) || 0) > 0 || (parseFloat(activeSpec.znMaxLo) || 0) > 0;
+    const fluxUp = (parseFloat(activeSpec.fluxMinUp) || 0) > 0 || (parseFloat(activeSpec.fluxMaxUp) || 0) > 0;
+    const fluxLo = (parseFloat(activeSpec.fluxMinLo) || 0) > 0 || (parseFloat(activeSpec.fluxMaxLo) || 0) > 0;
+    const covUp = (parseFloat(activeSpec.coverageUp) || 0) > 0;
+    const covLo = (parseFloat(activeSpec.coverageLo) || 0) > 0;
+    return {
+      znUp,
+      znLo,
+      fluxUp,
+      fluxLo,
+      covUp,
+      covLo,
+      anyZn: znUp || znLo,
+      anyFlux: fluxUp || fluxLo,
+      anyCov: covUp || covLo,
+    };
+  };
+
+  // Visible columns in the entry table based on active stage(s) of rows & selected profile spec
+  const tableVisibleFields = useMemo(() => {
+    if (!headerInfo.profileName.trim()) {
+      return {
+        znUp: true,
+        znLo: true,
+        fluxUp: true,
+        fluxLo: true,
+        covUp: true,
+        covLo: true,
+        anyZn: true,
+        anyFlux: true,
+        anyCov: true,
+      };
+    }
+    const stagesInTable: Array<'SETTING' | 'MASS'> = batchItems.length > 0
+      ? Array.from(new Set<'SETTING' | 'MASS'>(batchItems.map(it => (it.stage || 'SETTING') as 'SETTING' | 'MASS')))
+      : ['SETTING'];
+    const flagsList = stagesInTable.map(st => getActiveFieldFlags(st));
+    const znUp = flagsList.some(f => f.znUp);
+    const znLo = flagsList.some(f => f.znLo);
+    const fluxUp = flagsList.some(f => f.fluxUp);
+    const fluxLo = flagsList.some(f => f.fluxLo);
+    const covUp = flagsList.some(f => f.covUp);
+    const covLo = flagsList.some(f => f.covLo);
+    return {
+      znUp,
+      znLo,
+      fluxUp,
+      fluxLo,
+      covUp,
+      covLo,
+      anyZn: znUp || znLo,
+      anyFlux: fluxUp || fluxLo,
+      anyCov: covUp || covLo,
+    };
+  }, [headerInfo, batchItems]);
+
+  const hiddenFieldLabels = useMemo(() => {
+    if (!headerInfo.profileName.trim()) return [];
+    const omitted: string[] = [];
+    if (!tableVisibleFields.anyZn) {
+      omitted.push('Zn weight (Up/Lo)');
+    } else {
+      if (!tableVisibleFields.znUp) omitted.push('Zn Up');
+      if (!tableVisibleFields.znLo) omitted.push('Zn Lo');
+    }
+    if (!tableVisibleFields.anyFlux) {
+      omitted.push('Flux weight (Up/Lo)');
+    } else {
+      if (!tableVisibleFields.fluxUp) omitted.push('Flux Up');
+      if (!tableVisibleFields.fluxLo) omitted.push('Flux Lo');
+    }
+    if (!tableVisibleFields.anyCov) {
+      omitted.push('Coverage % (Up/Lo)');
+    } else {
+      if (!tableVisibleFields.covUp) omitted.push('Coverage Up');
+      if (!tableVisibleFields.covLo) omitted.push('Coverage Lo');
+    }
+    return omitted;
+  }, [headerInfo.profileName, tableVisibleFields]);
 
   const isIgnoredValue = (v?: string | number): boolean => {
     if (v === undefined || v === null) return true;
@@ -1225,12 +1348,12 @@ export const XRayMeasurementApp: React.FC<XRayMeasurementAppProps> = ({
     const hasCoverageReqLo = !headerInfo.profileName || specs.coverageLo > 0;
 
     const allValues = [
-      ...(item.raUp || []),
-      ...(item.raLo || []),
-      ...(item.rzUp || []),
-      ...(item.rzLo || []),
-      ...(item.rtUp || []),
-      ...(item.rtLo || [])
+      ...(hasZnReqUp ? item.raUp || [] : []),
+      ...(hasZnReqLo ? item.raLo || [] : []),
+      ...(hasFluxReqUp ? item.rzUp || [] : []),
+      ...(hasFluxReqLo ? item.rzLo || [] : []),
+      ...(hasCoverageReqUp ? item.rtUp || [] : []),
+      ...(hasCoverageReqLo ? item.rtLo || [] : [])
     ];
 
     const numericValues = allValues.filter(v => {
@@ -1498,27 +1621,39 @@ export const XRayMeasurementApp: React.FC<XRayMeasurementAppProps> = ({
     const newRecords: XRayInspectionRecord[] = validItems.map(item => {
       const decision = judgeStatus(item);
       const recId = `rec-xray-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
+      const rowFlags = getActiveFieldFlags((item.stage || 'SETTING') as 'SETTING' | 'MASS');
 
-      const znAvgUpVal = calcAvg(item.raUp);
-      const znAvgLoVal = calcAvg(item.raLo);
-      const znAvgTotalVal = getOverallAvg(item.raUp, item.raLo);
-      const znUpStr = item.raUp.filter(v => v.trim() !== '').join(', ');
-      const znLoStr = item.raLo.filter(v => v.trim() !== '').join(', ');
+      const safeRaUp = rowFlags.znUp ? item.raUp : [''];
+      const safeRaLo = rowFlags.znLo ? item.raLo : [''];
+      const znAvgUpVal = calcAvg(safeRaUp);
+      const znAvgLoVal = calcAvg(safeRaLo);
+      const znAvgTotalVal = getOverallAvg(safeRaUp, safeRaLo);
+      const znUpStr = safeRaUp.filter(v => v.trim() !== '').join(', ');
+      const znLoStr = safeRaLo.filter(v => v.trim() !== '').join(', ');
 
-      const fluxAvgUpVal = calcAvg(item.rzUp);
-      const fluxAvgLoVal = calcAvg(item.rzLo);
-      const fluxAvgTotalVal = getOverallAvg(item.rzUp, item.rzLo);
-      const fluxUpStr = item.rzUp.filter(v => v.trim() !== '').join(', ');
-      const fluxLoStr = item.rzLo.filter(v => v.trim() !== '').join(', ');
+      const safeRzUp = rowFlags.fluxUp ? item.rzUp : [''];
+      const safeRzLo = rowFlags.fluxLo ? item.rzLo : [''];
+      const fluxAvgUpVal = calcAvg(safeRzUp);
+      const fluxAvgLoVal = calcAvg(safeRzLo);
+      const fluxAvgTotalVal = getOverallAvg(safeRzUp, safeRzLo);
+      const fluxUpStr = safeRzUp.filter(v => v.trim() !== '').join(', ');
+      const fluxLoStr = safeRzLo.filter(v => v.trim() !== '').join(', ');
 
-      const covAvgUpVal = calcAvg(item.rtUp, 1);
-      const covAvgLoVal = calcAvg(item.rtLo, 1);
-      const covAvgTotalVal = getOverallAvg(item.rtUp, item.rtLo, 1);
-      const covUpStr = item.rtUp.filter(v => v.trim() !== '').join(', ');
-      const covLoStr = item.rtLo.filter(v => v.trim() !== '').join(', ');
+      const safeRtUp = rowFlags.covUp ? item.rtUp : [''];
+      const safeRtLo = rowFlags.covLo ? item.rtLo : [''];
+      const covAvgUpVal = calcAvg(safeRtUp, 1);
+      const covAvgLoVal = calcAvg(safeRtLo, 1);
+      const covAvgTotalVal = getOverallAvg(safeRtUp, safeRtLo, 1);
+      const covUpStr = safeRtUp.filter(v => v.trim() !== '').join(', ');
+      const covLoStr = safeRtLo.filter(v => v.trim() !== '').join(', ');
 
       if (onLogNewActivity) {
         if (headerInfo.inspectorName) saveRecordedInspector(headerInfo.inspectorName);
+        const remarkParts: string[] = [`Stage: ${item.stage || 'SETTING'}`];
+        if (rowFlags.anyZn) remarkParts.push(`Zn: [${znUpStr}]/[${znLoStr}] (Avg: ${znAvgTotalVal})`);
+        if (rowFlags.anyFlux) remarkParts.push(`Flux: [${fluxUpStr}]/[${fluxLoStr}] (Avg: ${fluxAvgTotalVal})`);
+        if (rowFlags.anyCov) remarkParts.push(`Coverage: [${covUpStr}]/[${covLoStr}]% (Avg: ${covAvgTotalVal}%)`);
+
         onLogNewActivity({
           id: recId,
           timestamp: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -1530,7 +1665,7 @@ export const XRayMeasurementApp: React.FC<XRayMeasurementAppProps> = ({
           batchLot: `[${item.stage || 'SETTING'}] ${headerInfo.profileName} - ${item.lotNumber}`,
           result: decision === 'Pass' ? 'PASS' : 'REJECT',
           defectCount: decision === 'Fail' ? 1 : 0,
-          remarks: `Stage: ${item.stage || 'SETTING'}, Zn: [${znUpStr}]/[${znLoStr}] (Avg: ${znAvgTotalVal}), Flux: [${fluxUpStr}]/[${fluxLoStr}] (Avg: ${fluxAvgTotalVal}), Coverage: [${covUpStr}]/[${covLoStr}]% (Avg: ${covAvgTotalVal}%)`
+          remarks: remarkParts.join(', ')
         });
       }
 
@@ -1540,24 +1675,24 @@ export const XRayMeasurementApp: React.FC<XRayMeasurementAppProps> = ({
         lotNumber: item.lotNumber.trim().toUpperCase() || 'COIL-UNTITLED',
         partId: item.partId.trim().toUpperCase() || 'UP-SIDE',
         process: item.process.trim().toUpperCase() || 'GALVANIZING',
-        raUp: item.raUp,
-        raLo: item.raLo,
+        raUp: safeRaUp,
+        raLo: safeRaLo,
         znAvgUp: znAvgUpVal,
         znAvgLo: znAvgLoVal,
         znAvgTotal: znAvgTotalVal,
-        znPointsCount: item.raUp.length,
-        rzUp: item.rzUp,
-        rzLo: item.rzLo,
+        znPointsCount: rowFlags.anyZn ? Math.max(safeRaUp.length, safeRaLo.length) : 0,
+        rzUp: safeRzUp,
+        rzLo: safeRzLo,
         fluxAvgUp: fluxAvgUpVal,
         fluxAvgLo: fluxAvgLoVal,
         fluxAvgTotal: fluxAvgTotalVal,
-        fluxPointsCount: item.rzUp.length,
-        rtUp: item.rtUp,
-        rtLo: item.rtLo,
+        fluxPointsCount: rowFlags.anyFlux ? Math.max(safeRzUp.length, safeRzLo.length) : 0,
+        rtUp: safeRtUp,
+        rtLo: safeRtLo,
         coverageAvgUp: covAvgUpVal,
         coverageAvgLo: covAvgLoVal,
         coverageAvgTotal: covAvgTotalVal,
-        coveragePointsCount: item.rtUp.length,
+        coveragePointsCount: rowFlags.anyCov ? Math.max(safeRtUp.length, safeRtLo.length) : 0,
         status: decision,
         remarks: item.remarks,
         profileName: headerInfo.profileName,
@@ -2100,41 +2235,89 @@ export const XRayMeasurementApp: React.FC<XRayMeasurementAppProps> = ({
             </div>
 
             {/* Dual Spec Summary: Setting vs Mass Production */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-              <div className="bg-amber-950/20 p-3 rounded-xl border border-amber-800/40 text-xs text-slate-300">
-                <div className="flex items-center justify-between font-bold text-amber-400 mb-1.5 pb-1 border-b border-amber-800/30">
-                  <span className="flex items-center gap-1.5">
-                    <Sliders className="w-3.5 h-3.5" />
-                    <span>⚙️ 1.1 {isTh ? 'สเปกช่วงปรับตั้ง (Setting Spec)' : 'Setting Spec [SET]'}</span>
-                  </span>
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold">
-                    {isTh ? 'สำหรับ Coil ช่วงทดลอง/ตั้งเครื่อง' : 'For setup / trial coils'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-2 text-[11px]">
-                  <div><span className="text-slate-400 block text-[10px]">Zn Limit:</span> <strong className="text-amber-200">{headerInfo.requirementSettingRaUp ? `${headerInfo.requirementSettingRaUp} - ${headerInfo.requirementSettingRzUp} g/m²` : (headerInfo.requirementRaUp ? `${headerInfo.requirementRaUp} - ${headerInfo.requirementRzUp} g/m²` : '-')}</strong></div>
-                  <div><span className="text-slate-400 block text-[10px]">Flux Limit:</span> <strong className="text-amber-200">{headerInfo.requirementSettingFluxMinUp ? `${headerInfo.requirementSettingFluxMinUp} - ${headerInfo.requirementSettingFluxMaxUp} g/m²` : (headerInfo.requirementFluxMinUp ? `${headerInfo.requirementFluxMinUp} - ${headerInfo.requirementFluxMaxUp} g/m²` : '-')}</strong></div>
-                  <div><span className="text-slate-400 block text-[10px]">Coverage Limit:</span> <strong className="text-amber-200">{headerInfo.requirementSettingCoverageLimitUp ? `≥ ${headerInfo.requirementSettingCoverageLimitUp}%` : (headerInfo.requirementCoverageLimitUp ? `≥ ${headerInfo.requirementCoverageLimitUp}%` : '-')}</strong></div>
-                </div>
-              </div>
+            {(() => {
+              const formatRangeSummary = (minU: string, maxU: string, minL: string, maxL: string, unit: string) => {
+                const uActive = (parseFloat(minU) || 0) > 0 || (parseFloat(maxU) || 0) > 0;
+                const lActive = (parseFloat(minL) || 0) > 0 || (parseFloat(maxL) || 0) > 0;
+                if (!uActive && !lActive) return null;
+                if (uActive && lActive) {
+                  return `Up:${minU}-${maxU} / Lo:${minL}-${maxL} ${unit}`;
+                }
+                if (uActive) return `Up: ${minU} - ${maxU} ${unit}`;
+                return `Lo: ${minL} - ${maxL} ${unit}`;
+              };
+              const formatCovSummary = (covU: string, covL: string) => {
+                const uActive = (parseFloat(covU) || 0) > 0;
+                const lActive = (parseFloat(covL) || 0) > 0;
+                if (!uActive && !lActive) return null;
+                if (uActive && lActive) return `Up≥${covU}% / Lo≥${covL}%`;
+                if (uActive) return `Up ≥ ${covU}%`;
+                return `Lo ≥ ${covL}%`;
+              };
+              const setZn = headerInfo.profileName ? formatRangeSummary(headerInfo.requirementSettingRaUp, headerInfo.requirementSettingRzUp, headerInfo.requirementSettingRaLo, headerInfo.requirementSettingRzLo, 'g/m²') : null;
+              const setFlux = headerInfo.profileName ? formatRangeSummary(headerInfo.requirementSettingFluxMinUp, headerInfo.requirementSettingFluxMaxUp, headerInfo.requirementSettingFluxMinLo, headerInfo.requirementSettingFluxMaxLo, 'g/m²') : null;
+              const setCov = headerInfo.profileName ? formatCovSummary(headerInfo.requirementSettingCoverageLimitUp, headerInfo.requirementSettingCoverageLimitLo) : null;
 
-              <div className="bg-cyan-950/20 p-3 rounded-xl border border-cyan-800/40 text-xs text-slate-300">
-                <div className="flex items-center justify-between font-bold text-cyan-400 mb-1.5 pb-1 border-b border-cyan-800/30">
-                  <span className="flex items-center gap-1.5">
-                    <Factory className="w-3.5 h-3.5" />
-                    <span>🏭 1.2 {isTh ? 'สเปกช่วงผลิตจริง (Mass Production Spec)' : 'Mass Spec [MASS]'}</span>
-                  </span>
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-semibold">
-                    {isTh ? 'สำหรับ Coil ช่วงผลิตต่อเนื่อง' : 'For mass production coils'}
-                  </span>
+              const massZn = headerInfo.profileName ? formatRangeSummary(headerInfo.requirementRaUp, headerInfo.requirementRzUp, headerInfo.requirementRaLo, headerInfo.requirementRzLo, 'g/m²') : null;
+              const massFlux = headerInfo.profileName ? formatRangeSummary(headerInfo.requirementFluxMinUp, headerInfo.requirementFluxMaxUp, headerInfo.requirementFluxMinLo, headerInfo.requirementFluxMaxLo, 'g/m²') : null;
+              const massCov = headerInfo.profileName ? formatCovSummary(headerInfo.requirementCoverageLimitUp, headerInfo.requirementCoverageLimitLo) : null;
+
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                  <div className="bg-amber-950/20 p-3 rounded-xl border border-amber-800/40 text-xs text-slate-300">
+                    <div className="flex items-center justify-between font-bold text-amber-400 mb-1.5 pb-1 border-b border-amber-800/30">
+                      <span className="flex items-center gap-1.5">
+                        <Sliders className="w-3.5 h-3.5" />
+                        <span>⚙️ 1.1 {isTh ? 'สเปกช่วงปรับตั้ง (Setting Spec)' : 'Setting Spec [SET]'}</span>
+                      </span>
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold">
+                        {isTh ? 'สำหรับ Coil ช่วงทดลอง/ตั้งเครื่อง' : 'For setup / trial coils'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-[11px]">
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Zn Limit:</span>
+                        {setZn ? <strong className="text-amber-200">{setZn}</strong> : <span className="text-slate-500 italic">{headerInfo.profileName ? (isTh ? 'ไม่วัด (0)' : 'Not measured') : '-'}</span>}
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Flux Limit:</span>
+                        {setFlux ? <strong className="text-amber-200">{setFlux}</strong> : <span className="text-slate-500 italic">{headerInfo.profileName ? (isTh ? 'ไม่วัด (0)' : 'Not measured') : '-'}</span>}
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Coverage Limit:</span>
+                        {setCov ? <strong className="text-amber-200">{setCov}</strong> : <span className="text-slate-500 italic">{headerInfo.profileName ? (isTh ? 'ไม่วัด (0)' : 'Not measured') : '-'}</span>}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-cyan-950/20 p-3 rounded-xl border border-cyan-800/40 text-xs text-slate-300">
+                    <div className="flex items-center justify-between font-bold text-cyan-400 mb-1.5 pb-1 border-b border-cyan-800/30">
+                      <span className="flex items-center gap-1.5">
+                        <Factory className="w-3.5 h-3.5" />
+                        <span>🏭 1.2 {isTh ? 'สเปกช่วงผลิตจริง (Mass Production Spec)' : 'Mass Spec [MASS]'}</span>
+                      </span>
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-semibold">
+                        {isTh ? 'สำหรับ Coil ช่วงผลิตต่อเนื่อง' : 'For mass production coils'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-[11px]">
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Zn Limit:</span>
+                        {massZn ? <strong className="text-cyan-200">{massZn}</strong> : <span className="text-slate-500 italic">{headerInfo.profileName ? (isTh ? 'ไม่วัด (0)' : 'Not measured') : '-'}</span>}
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Flux Limit:</span>
+                        {massFlux ? <strong className="text-cyan-200">{massFlux}</strong> : <span className="text-slate-500 italic">{headerInfo.profileName ? (isTh ? 'ไม่วัด (0)' : 'Not measured') : '-'}</span>}
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Coverage Limit:</span>
+                        {massCov ? <strong className="text-cyan-200">{massCov}</strong> : <span className="text-slate-500 italic">{headerInfo.profileName ? (isTh ? 'ไม่วัด (0)' : 'Not measured') : '-'}</span>}
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div className="grid grid-cols-3 gap-2 text-[11px]">
-                  <div><span className="text-slate-400 block text-[10px]">Zn Limit:</span> <strong className="text-cyan-200">{headerInfo.requirementRaUp ? `${headerInfo.requirementRaUp} - ${headerInfo.requirementRzUp} g/m²` : '-'}</strong></div>
-                  <div><span className="text-slate-400 block text-[10px]">Flux Limit:</span> <strong className="text-cyan-200">{headerInfo.requirementFluxMinUp ? `${headerInfo.requirementFluxMinUp} - ${headerInfo.requirementFluxMaxUp} g/m²` : '-'}</strong></div>
-                  <div><span className="text-slate-400 block text-[10px]">Coverage Limit:</span> <strong className="text-cyan-200">{headerInfo.requirementCoverageLimitUp ? `≥ ${headerInfo.requirementCoverageLimitUp}%` : '-'}</strong></div>
-                </div>
-              </div>
-            </div>
+              );
+            })()}
           </div>
 
           {/* Measurement Table */}
@@ -2209,6 +2392,25 @@ export const XRayMeasurementApp: React.FC<XRayMeasurementAppProps> = ({
               </div>
             </div>
 
+            {hiddenFieldLabels.length > 0 && (
+              <div className="px-3 py-2 rounded-xl bg-indigo-950/40 border border-indigo-800/60 text-[11px] text-indigo-200 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                  <span>
+                    {isTh
+                      ? `ซ่อนฟิลด์ที่ไม่ได้กำหนด Spec (ค่า 0 / ไม่ระบุ) ออกจากตารางแล้ว: `
+                      : `Omitted fields with 0 or unspecified spec: `}
+                    <strong className="text-indigo-300 font-mono">{hiddenFieldLabels.join(', ')}</strong>
+                  </span>
+                </div>
+                {!tableVisibleFields.anyZn && !tableVisibleFields.anyFlux && !tableVisibleFields.anyCov && (
+                  <span className="text-amber-300 font-bold">
+                    {isTh ? '⚠️ Profile นี้ยังไม่ได้กำหนด Spec มากกว่า 0 เลย กรุณาตรวจสอบในหน้า Profile Spec' : '⚠️ No active specs (>0) configured for this profile'}
+                  </span>
+                )}
+              </div>
+            )}
+
             <div className="overflow-x-auto">
               <form onKeyDown={handleKeyDown}>
                 <table className="w-full text-xs text-left">
@@ -2239,142 +2441,154 @@ export const XRayMeasurementApp: React.FC<XRayMeasurementAppProps> = ({
                       </th>
                       
                       {/* Zn Weight Header */}
-                      <th 
-                        className="px-2 py-2 text-center bg-indigo-950/40 text-indigo-300 border-l border-slate-800" 
-                        colSpan={znPointCount * 2 + (znPointCount > 1 ? 1 : 0)}
-                      >
-                        <div className="flex items-center justify-center gap-2 flex-wrap">
-                          <div className="flex items-center gap-1">
-                            <span className="font-bold">Zn weight (Up / Lo)</span>
-                            <span className="text-[9px] text-indigo-400/80 font-normal font-mono">(g/m²)</span>
+                      {tableVisibleFields.anyZn && (
+                        <th 
+                          className="px-2 py-2 text-center bg-indigo-950/40 text-indigo-300 border-l border-slate-800" 
+                          colSpan={znPointCount * ((tableVisibleFields.znUp ? 1 : 0) + (tableVisibleFields.znLo ? 1 : 0)) + (znPointCount > 1 ? 1 : 0)}
+                        >
+                          <div className="flex items-center justify-center gap-2 flex-wrap">
+                            <div className="flex items-center gap-1">
+                              <span className="font-bold">
+                                Zn weight ({tableVisibleFields.znUp && tableVisibleFields.znLo ? 'Up / Lo' : tableVisibleFields.znUp ? 'Up' : 'Lo'})
+                              </span>
+                              <span className="text-[9px] text-indigo-400/80 font-normal font-mono">(g/m²)</span>
+                            </div>
+
+                            {/* + and - buttons on column header */}
+                            <div className="flex items-center gap-1 bg-slate-950/90 px-1.5 py-0.5 rounded-lg border border-indigo-900/70 shadow-xs">
+                              <button
+                                type="button"
+                                onClick={removeZnPoint}
+                                disabled={znPointCount <= 1}
+                                title={isTh ? 'ลดจุดวัด Zn weight (-1 จุด)' : 'Remove Zn weight point (-1 pt)'}
+                                className={`w-5 h-5 rounded flex items-center justify-center font-bold text-xs transition ${
+                                  znPointCount <= 1
+                                    ? 'text-slate-600 bg-slate-900/40 cursor-not-allowed'
+                                    : 'text-rose-400 bg-rose-950/50 hover:bg-rose-900 hover:text-white border border-rose-800/60 active:scale-95'
+                                }`}
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+
+                              <span 
+                                className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-indigo-900/80 text-indigo-200 min-w-[36px] text-center"
+                                title={isTh ? `จำนวนจุดวัด Zn weight: ${znPointCount} จุด` : `Zn weight points: ${znPointCount}`}
+                              >
+                                {znPointCount} {isTh ? 'จุด' : 'Pts'}
+                              </span>
+
+                              <button
+                                type="button"
+                                onClick={addZnPoint}
+                                title={isTh ? 'เพิ่มจุดวัด Zn weight (+1 จุด)' : 'Add Zn weight point (+1 pt)'}
+                                className="w-5 h-5 rounded flex items-center justify-center font-bold text-xs text-emerald-400 bg-emerald-950/60 hover:bg-emerald-800 hover:text-white border border-emerald-700/60 transition active:scale-95"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
                           </div>
-
-                          {/* + and - buttons on column header */}
-                          <div className="flex items-center gap-1 bg-slate-950/90 px-1.5 py-0.5 rounded-lg border border-indigo-900/70 shadow-xs">
-                            <button
-                              type="button"
-                              onClick={removeZnPoint}
-                              disabled={znPointCount <= 1}
-                              title={isTh ? 'ลดจุดวัด Zn weight (-1 จุด)' : 'Remove Zn weight point (-1 pt)'}
-                              className={`w-5 h-5 rounded flex items-center justify-center font-bold text-xs transition ${
-                                znPointCount <= 1
-                                  ? 'text-slate-600 bg-slate-900/40 cursor-not-allowed'
-                                  : 'text-rose-400 bg-rose-950/50 hover:bg-rose-900 hover:text-white border border-rose-800/60 active:scale-95'
-                              }`}
-                            >
-                              <Minus className="w-3 h-3" />
-                            </button>
-
-                            <span 
-                              className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-indigo-900/80 text-indigo-200 min-w-[36px] text-center"
-                              title={isTh ? `จำนวนจุดวัด Zn weight: ${znPointCount} จุด` : `Zn weight points: ${znPointCount}`}
-                            >
-                              {znPointCount} {isTh ? 'จุด' : 'Pts'}
-                            </span>
-
-                            <button
-                              type="button"
-                              onClick={addZnPoint}
-                              title={isTh ? 'เพิ่มจุดวัด Zn weight (+1 จุด)' : 'Add Zn weight point (+1 pt)'}
-                              className="w-5 h-5 rounded flex items-center justify-center font-bold text-xs text-emerald-400 bg-emerald-950/60 hover:bg-emerald-800 hover:text-white border border-emerald-700/60 transition active:scale-95"
-                            >
-                              <Plus className="w-3 h-3" />
-                            </button>
-                          </div>
-                        </div>
-                      </th>
+                        </th>
+                      )}
 
                       {/* Flux Weight Header */}
-                      <th 
-                        className="px-2 py-2 text-center bg-emerald-950/40 text-emerald-300 border-l border-slate-800" 
-                        colSpan={fluxPointCount * 2 + (fluxPointCount > 1 ? 1 : 0)}
-                      >
-                        <div className="flex items-center justify-center gap-2 flex-wrap">
-                          <div className="flex items-center gap-1">
-                            <span className="font-bold">Flux weight (Up / Lo)</span>
-                            <span className="text-[9px] text-emerald-400/80 font-normal font-mono">(g/m²)</span>
+                      {tableVisibleFields.anyFlux && (
+                        <th 
+                          className="px-2 py-2 text-center bg-emerald-950/40 text-emerald-300 border-l border-slate-800" 
+                          colSpan={fluxPointCount * ((tableVisibleFields.fluxUp ? 1 : 0) + (tableVisibleFields.fluxLo ? 1 : 0)) + (fluxPointCount > 1 ? 1 : 0)}
+                        >
+                          <div className="flex items-center justify-center gap-2 flex-wrap">
+                            <div className="flex items-center gap-1">
+                              <span className="font-bold">
+                                Flux weight ({tableVisibleFields.fluxUp && tableVisibleFields.fluxLo ? 'Up / Lo' : tableVisibleFields.fluxUp ? 'Up' : 'Lo'})
+                              </span>
+                              <span className="text-[9px] text-emerald-400/80 font-normal font-mono">(g/m²)</span>
+                            </div>
+
+                            {/* + and - buttons on column header */}
+                            <div className="flex items-center gap-1 bg-slate-950/90 px-1.5 py-0.5 rounded-lg border border-emerald-900/70 shadow-xs">
+                              <button
+                                type="button"
+                                onClick={removeFluxPoint}
+                                disabled={fluxPointCount <= 1}
+                                title={isTh ? 'ลดจุดวัด Flux weight (-1 จุด)' : 'Remove Flux weight point (-1 pt)'}
+                                className={`w-5 h-5 rounded flex items-center justify-center font-bold text-xs transition ${
+                                  fluxPointCount <= 1
+                                    ? 'text-slate-600 bg-slate-900/40 cursor-not-allowed'
+                                    : 'text-rose-400 bg-rose-950/50 hover:bg-rose-900 hover:text-white border border-rose-800/60 active:scale-95'
+                                }`}
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+
+                              <span 
+                                className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-900/80 text-emerald-200 min-w-[36px] text-center"
+                                title={isTh ? `จำนวนจุดวัด Flux weight: ${fluxPointCount} จุด` : `Flux weight points: ${fluxPointCount}`}
+                              >
+                                {fluxPointCount} {isTh ? 'จุด' : 'Pts'}
+                              </span>
+
+                              <button
+                                type="button"
+                                onClick={addFluxPoint}
+                                title={isTh ? 'เพิ่มจุดวัด Flux weight (+1 จุด)' : 'Add Flux weight point (+1 pt)'}
+                                className="w-5 h-5 rounded flex items-center justify-center font-bold text-xs text-emerald-400 bg-emerald-950/60 hover:bg-emerald-800 hover:text-white border border-emerald-700/60 transition active:scale-95"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
                           </div>
-
-                          {/* + and - buttons on column header */}
-                          <div className="flex items-center gap-1 bg-slate-950/90 px-1.5 py-0.5 rounded-lg border border-emerald-900/70 shadow-xs">
-                            <button
-                              type="button"
-                              onClick={removeFluxPoint}
-                              disabled={fluxPointCount <= 1}
-                              title={isTh ? 'ลดจุดวัด Flux weight (-1 จุด)' : 'Remove Flux weight point (-1 pt)'}
-                              className={`w-5 h-5 rounded flex items-center justify-center font-bold text-xs transition ${
-                                fluxPointCount <= 1
-                                  ? 'text-slate-600 bg-slate-900/40 cursor-not-allowed'
-                                  : 'text-rose-400 bg-rose-950/50 hover:bg-rose-900 hover:text-white border border-rose-800/60 active:scale-95'
-                              }`}
-                            >
-                              <Minus className="w-3 h-3" />
-                            </button>
-
-                            <span 
-                              className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-900/80 text-emerald-200 min-w-[36px] text-center"
-                              title={isTh ? `จำนวนจุดวัด Flux weight: ${fluxPointCount} จุด` : `Flux weight points: ${fluxPointCount}`}
-                            >
-                              {fluxPointCount} {isTh ? 'จุด' : 'Pts'}
-                            </span>
-
-                            <button
-                              type="button"
-                              onClick={addFluxPoint}
-                              title={isTh ? 'เพิ่มจุดวัด Flux weight (+1 จุด)' : 'Add Flux weight point (+1 pt)'}
-                              className="w-5 h-5 rounded flex items-center justify-center font-bold text-xs text-emerald-400 bg-emerald-950/60 hover:bg-emerald-800 hover:text-white border border-emerald-700/60 transition active:scale-95"
-                            >
-                              <Plus className="w-3 h-3" />
-                            </button>
-                          </div>
-                        </div>
-                      </th>
+                        </th>
+                      )}
 
                       {/* Coverage % Header */}
-                      <th 
-                        className="px-2 py-2 text-center bg-amber-950/40 text-amber-300 border-l border-slate-800" 
-                        colSpan={coveragePointCount * 2 + (coveragePointCount > 1 ? 1 : 0)}
-                      >
-                        <div className="flex items-center justify-center gap-2 flex-wrap">
-                          <div className="flex items-center gap-1">
-                            <span className="font-bold">Coverage % (Up / Lo)</span>
-                            <span className="text-[9px] text-amber-400/80 font-normal font-mono">(%)</span>
+                      {tableVisibleFields.anyCov && (
+                        <th 
+                          className="px-2 py-2 text-center bg-amber-950/40 text-amber-300 border-l border-slate-800" 
+                          colSpan={coveragePointCount * ((tableVisibleFields.covUp ? 1 : 0) + (tableVisibleFields.covLo ? 1 : 0)) + (coveragePointCount > 1 ? 1 : 0)}
+                        >
+                          <div className="flex items-center justify-center gap-2 flex-wrap">
+                            <div className="flex items-center gap-1">
+                              <span className="font-bold">
+                                Coverage % ({tableVisibleFields.covUp && tableVisibleFields.covLo ? 'Up / Lo' : tableVisibleFields.covUp ? 'Up' : 'Lo'})
+                              </span>
+                              <span className="text-[9px] text-amber-400/80 font-normal font-mono">(%)</span>
+                            </div>
+
+                            {/* + and - buttons on column header */}
+                            <div className="flex items-center gap-1 bg-slate-950/90 px-1.5 py-0.5 rounded-lg border border-amber-900/70 shadow-xs">
+                              <button
+                                type="button"
+                                onClick={removeCoveragePoint}
+                                disabled={coveragePointCount <= 1}
+                                title={isTh ? 'ลดจุดวัด Coverage % (-1 จุด)' : 'Remove Coverage point (-1 pt)'}
+                                className={`w-5 h-5 rounded flex items-center justify-center font-bold text-xs transition ${
+                                  coveragePointCount <= 1
+                                    ? 'text-slate-600 bg-slate-900/40 cursor-not-allowed'
+                                    : 'text-rose-400 bg-rose-950/50 hover:bg-rose-900 hover:text-white border border-rose-800/60 active:scale-95'
+                                }`}
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+
+                              <span 
+                                className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-900/80 text-amber-200 min-w-[36px] text-center"
+                                title={isTh ? `จำนวนจุดวัด Coverage %: ${coveragePointCount} จุด` : `Coverage points: ${coveragePointCount}`}
+                              >
+                                {coveragePointCount} {isTh ? 'จุด' : 'Pts'}
+                              </span>
+
+                              <button
+                                type="button"
+                                onClick={addCoveragePoint}
+                                title={isTh ? 'เพิ่มจุดวัด Coverage % (+1 จุด)' : 'Add Coverage point (+1 pt)'}
+                                className="w-5 h-5 rounded flex items-center justify-center font-bold text-xs text-emerald-400 bg-emerald-950/60 hover:bg-emerald-800 hover:text-white border border-emerald-700/60 transition active:scale-95"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
                           </div>
-
-                          {/* + and - buttons on column header */}
-                          <div className="flex items-center gap-1 bg-slate-950/90 px-1.5 py-0.5 rounded-lg border border-amber-900/70 shadow-xs">
-                            <button
-                              type="button"
-                              onClick={removeCoveragePoint}
-                              disabled={coveragePointCount <= 1}
-                              title={isTh ? 'ลดจุดวัด Coverage % (-1 จุด)' : 'Remove Coverage point (-1 pt)'}
-                              className={`w-5 h-5 rounded flex items-center justify-center font-bold text-xs transition ${
-                                coveragePointCount <= 1
-                                  ? 'text-slate-600 bg-slate-900/40 cursor-not-allowed'
-                                  : 'text-rose-400 bg-rose-950/50 hover:bg-rose-900 hover:text-white border border-rose-800/60 active:scale-95'
-                              }`}
-                            >
-                              <Minus className="w-3 h-3" />
-                            </button>
-
-                            <span 
-                              className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-900/80 text-amber-200 min-w-[36px] text-center"
-                              title={isTh ? `จำนวนจุดวัด Coverage %: ${coveragePointCount} จุด` : `Coverage points: ${coveragePointCount}`}
-                            >
-                              {coveragePointCount} {isTh ? 'จุด' : 'Pts'}
-                            </span>
-
-                            <button
-                              type="button"
-                              onClick={addCoveragePoint}
-                              title={isTh ? 'เพิ่มจุดวัด Coverage % (+1 จุด)' : 'Add Coverage point (+1 pt)'}
-                              className="w-5 h-5 rounded flex items-center justify-center font-bold text-xs text-emerald-400 bg-emerald-950/60 hover:bg-emerald-800 hover:text-white border border-emerald-700/60 transition active:scale-95"
-                            >
-                              <Plus className="w-3 h-3" />
-                            </button>
-                          </div>
-                        </div>
-                      </th>
+                        </th>
+                      )}
 
                       <th className="px-3 py-3 text-center border-l border-slate-800">Status</th>
                       <th className="px-3 py-3 text-center">Action</th>
@@ -2385,51 +2599,63 @@ export const XRayMeasurementApp: React.FC<XRayMeasurementAppProps> = ({
                       <th className="px-3 py-1"></th>
 
                       {/* Zn Sub-headers */}
-                      {Array.from({ length: znPointCount }).map((_, pIdx) => (
+                      {tableVisibleFields.anyZn && Array.from({ length: znPointCount }).map((_, pIdx) => (
                         <React.Fragment key={`zn-sub-${pIdx}`}>
-                          <th className="px-1 py-1 text-center bg-indigo-950/20 text-indigo-300 border-l border-slate-800/60 font-mono">
-                            {znPointCount > 1 ? `Pt.${pIdx + 1} Up` : 'Up'}
-                          </th>
-                          <th className="px-1 py-1 text-center bg-indigo-950/20 text-indigo-300 font-mono">
-                            {znPointCount > 1 ? `Pt.${pIdx + 1} Lo` : 'Lo'}
-                          </th>
+                          {tableVisibleFields.znUp && (
+                            <th className="px-1 py-1 text-center bg-indigo-950/20 text-indigo-300 border-l border-slate-800/60 font-mono">
+                              {znPointCount > 1 ? `Pt.${pIdx + 1} Up` : 'Up'}
+                            </th>
+                          )}
+                          {tableVisibleFields.znLo && (
+                            <th className={`px-1 py-1 text-center bg-indigo-950/20 text-indigo-300 font-mono ${!tableVisibleFields.znUp ? 'border-l border-slate-800/60' : ''}`}>
+                              {znPointCount > 1 ? `Pt.${pIdx + 1} Lo` : 'Lo'}
+                            </th>
+                          )}
                         </React.Fragment>
                       ))}
-                      {znPointCount > 1 && (
+                      {tableVisibleFields.anyZn && znPointCount > 1 && (
                         <th className="px-2 py-1 text-center bg-indigo-950/30 text-indigo-200 border-l border-slate-800/60 font-mono">
                           Zn Avg
                         </th>
                       )}
 
                       {/* Flux Sub-headers */}
-                      {Array.from({ length: fluxPointCount }).map((_, pIdx) => (
+                      {tableVisibleFields.anyFlux && Array.from({ length: fluxPointCount }).map((_, pIdx) => (
                         <React.Fragment key={`flux-sub-${pIdx}`}>
-                          <th className="px-1 py-1 text-center bg-emerald-950/20 text-emerald-300 border-l border-slate-800/60 font-mono">
-                            {fluxPointCount > 1 ? `Pt.${pIdx + 1} Up` : 'Up'}
-                          </th>
-                          <th className="px-1 py-1 text-center bg-emerald-950/20 text-emerald-300 font-mono">
-                            {fluxPointCount > 1 ? `Pt.${pIdx + 1} Lo` : 'Lo'}
-                          </th>
+                          {tableVisibleFields.fluxUp && (
+                            <th className="px-1 py-1 text-center bg-emerald-950/20 text-emerald-300 border-l border-slate-800/60 font-mono">
+                              {fluxPointCount > 1 ? `Pt.${pIdx + 1} Up` : 'Up'}
+                            </th>
+                          )}
+                          {tableVisibleFields.fluxLo && (
+                            <th className={`px-1 py-1 text-center bg-emerald-950/20 text-emerald-300 font-mono ${!tableVisibleFields.fluxUp ? 'border-l border-slate-800/60' : ''}`}>
+                              {fluxPointCount > 1 ? `Pt.${pIdx + 1} Lo` : 'Lo'}
+                            </th>
+                          )}
                         </React.Fragment>
                       ))}
-                      {fluxPointCount > 1 && (
+                      {tableVisibleFields.anyFlux && fluxPointCount > 1 && (
                         <th className="px-2 py-1 text-center bg-emerald-950/30 text-emerald-200 border-l border-slate-800/60 font-mono">
                           Flux Avg
                         </th>
                       )}
 
                       {/* Coverage Sub-headers */}
-                      {Array.from({ length: coveragePointCount }).map((_, pIdx) => (
+                      {tableVisibleFields.anyCov && Array.from({ length: coveragePointCount }).map((_, pIdx) => (
                         <React.Fragment key={`cov-sub-${pIdx}`}>
-                          <th className="px-1 py-1 text-center bg-amber-950/20 text-amber-300 border-l border-slate-800/60 font-mono">
-                            {coveragePointCount > 1 ? `Pt.${pIdx + 1} Up` : 'Up'}
-                          </th>
-                          <th className="px-1 py-1 text-center bg-amber-950/20 text-amber-300 font-mono">
-                            {coveragePointCount > 1 ? `Pt.${pIdx + 1} Lo` : 'Lo'}
-                          </th>
+                          {tableVisibleFields.covUp && (
+                            <th className="px-1 py-1 text-center bg-amber-950/20 text-amber-300 border-l border-slate-800/60 font-mono">
+                              {coveragePointCount > 1 ? `Pt.${pIdx + 1} Up` : 'Up'}
+                            </th>
+                          )}
+                          {tableVisibleFields.covLo && (
+                            <th className={`px-1 py-1 text-center bg-amber-950/20 text-amber-300 font-mono ${!tableVisibleFields.covUp ? 'border-l border-slate-800/60' : ''}`}>
+                              {coveragePointCount > 1 ? `Pt.${pIdx + 1} Lo` : 'Lo'}
+                            </th>
+                          )}
                         </React.Fragment>
                       ))}
-                      {coveragePointCount > 1 && (
+                      {tableVisibleFields.anyCov && coveragePointCount > 1 && (
                         <th className="px-2 py-1 text-center bg-amber-950/30 text-amber-200 border-l border-slate-800/60 font-mono">
                           Cov Avg
                         </th>
@@ -2444,18 +2670,29 @@ export const XRayMeasurementApp: React.FC<XRayMeasurementAppProps> = ({
                       const currentStatus = judgeStatus(item);
                       const currentStage = item.stage || 'SETTING';
                       const activeSpec = getItemActiveSpecs(currentStage);
+                      const rowFlags = getActiveFieldFlags(currentStage);
 
                       const rowZnAvgUp = calcAvg(item.raUp);
                       const rowZnAvgLo = calcAvg(item.raLo);
-                      const rowZnOverall = getOverallAvg(item.raUp, item.raLo);
+                      const rowZnOverall = getOverallAvg(
+                        rowFlags.znUp ? item.raUp : [''],
+                        rowFlags.znLo ? item.raLo : ['']
+                      );
 
                       const rowFluxAvgUp = calcAvg(item.rzUp);
                       const rowFluxAvgLo = calcAvg(item.rzLo);
-                      const rowFluxOverall = getOverallAvg(item.rzUp, item.rzLo);
+                      const rowFluxOverall = getOverallAvg(
+                        rowFlags.fluxUp ? item.rzUp : [''],
+                        rowFlags.fluxLo ? item.rzLo : ['']
+                      );
 
                       const rowCovAvgUp = calcAvg(item.rtUp, 1);
                       const rowCovAvgLo = calcAvg(item.rtLo, 1);
-                      const rowCovOverall = getOverallAvg(item.rtUp, item.rtLo, 1);
+                      const rowCovOverall = getOverallAvg(
+                        rowFlags.covUp ? item.rtUp : [''],
+                        rowFlags.covLo ? item.rtLo : [''],
+                        1
+                      );
 
                       return (
                         <tr key={item.id} className="hover:bg-slate-950/50 transition-colors">
@@ -2561,149 +2798,197 @@ export const XRayMeasurementApp: React.FC<XRayMeasurementAppProps> = ({
                           </td>
 
                           {/* Dynamic Multi-point Zn weight (Up / Lo) */}
-                          {Array.from({ length: znPointCount }).map((_, pIdx) => {
+                          {tableVisibleFields.anyZn && Array.from({ length: znPointCount }).map((_, pIdx) => {
                             const valUp = item.raUp[pIdx] || '';
                             const valLo = item.raLo[pIdx] || '';
-                            const isPtUpFail = isOutOfSpec(valUp, activeSpec.znMinUp, activeSpec.znMaxUp);
-                            const isPtLoFail = isOutOfSpec(valLo, activeSpec.znMinLo, activeSpec.znMaxLo);
+                            const isPtUpFail = rowFlags.znUp && isOutOfSpec(valUp, activeSpec.znMinUp, activeSpec.znMaxUp);
+                            const isPtLoFail = rowFlags.znLo && isOutOfSpec(valLo, activeSpec.znMinLo, activeSpec.znMaxLo);
 
                             return (
                               <React.Fragment key={`zn-pt-${pIdx}`}>
-                                <td className="px-1 py-2.5 text-center bg-indigo-950/10 border-l border-slate-800/60">
-                                  <input 
-                                    type="number" step="0.01" 
-                                    placeholder={`Up ${pIdx + 1}`} 
-                                    value={valUp} 
-                                    onChange={(e) => handleDynamicPointChange(item.id, 'raUp', pIdx, e.target.value)} 
-                                    className={`w-14 text-center border rounded-lg px-1 py-1.5 font-mono font-bold text-xs outline-none ${
-                                      isPtUpFail ? 'border-rose-500 bg-rose-950/80 text-rose-300' : 'bg-slate-950 border-slate-800 text-indigo-300 focus:border-indigo-500'
-                                    }`} 
-                                  />
-                                </td>
-                                <td className="px-1 py-2.5 text-center bg-indigo-950/10">
-                                  <input 
-                                    type="number" step="0.01" 
-                                    placeholder={`Lo ${pIdx + 1}`} 
-                                    value={valLo} 
-                                    onChange={(e) => handleDynamicPointChange(item.id, 'raLo', pIdx, e.target.value)} 
-                                    className={`w-14 text-center border rounded-lg px-1 py-1.5 font-mono font-bold text-xs outline-none ${
-                                      isPtLoFail ? 'border-rose-500 bg-rose-950/80 text-rose-300' : 'bg-slate-950 border-slate-800 text-indigo-300 focus:border-indigo-500'
-                                    }`} 
-                                  />
-                                </td>
+                                {tableVisibleFields.znUp && (
+                                  <td className="px-1 py-2.5 text-center bg-indigo-950/10 border-l border-slate-800/60">
+                                    {rowFlags.znUp ? (
+                                      <input 
+                                        type="number" step="0.01" 
+                                        placeholder={`Up ${pIdx + 1}`} 
+                                        value={valUp} 
+                                        onChange={(e) => handleDynamicPointChange(item.id, 'raUp', pIdx, e.target.value)} 
+                                        className={`w-14 text-center border rounded-lg px-1 py-1.5 font-mono font-bold text-xs outline-none ${
+                                          isPtUpFail ? 'border-rose-500 bg-rose-950/80 text-rose-300' : 'bg-slate-950 border-slate-800 text-indigo-300 focus:border-indigo-500'
+                                        }`} 
+                                      />
+                                    ) : (
+                                      <span className="text-[10px] text-slate-600">-</span>
+                                    )}
+                                  </td>
+                                )}
+                                {tableVisibleFields.znLo && (
+                                  <td className={`px-1 py-2.5 text-center bg-indigo-950/10 ${!tableVisibleFields.znUp ? 'border-l border-slate-800/60' : ''}`}>
+                                    {rowFlags.znLo ? (
+                                      <input 
+                                        type="number" step="0.01" 
+                                        placeholder={`Lo ${pIdx + 1}`} 
+                                        value={valLo} 
+                                        onChange={(e) => handleDynamicPointChange(item.id, 'raLo', pIdx, e.target.value)} 
+                                        className={`w-14 text-center border rounded-lg px-1 py-1.5 font-mono font-bold text-xs outline-none ${
+                                          isPtLoFail ? 'border-rose-500 bg-rose-950/80 text-rose-300' : 'bg-slate-950 border-slate-800 text-indigo-300 focus:border-indigo-500'
+                                        }`} 
+                                      />
+                                    ) : (
+                                      <span className="text-[10px] text-slate-600">-</span>
+                                    )}
+                                  </td>
+                                )}
                               </React.Fragment>
                             );
                           })}
 
                           {/* Calculated Zn Summary Column when points > 1 */}
-                          {znPointCount > 1 && (
+                          {tableVisibleFields.anyZn && znPointCount > 1 && (
                             <td className="px-2 py-2.5 text-center bg-indigo-950/20 border-l border-slate-800/60">
-                              <div className="text-[10px] leading-tight space-y-0.5">
-                                <div className="text-indigo-300 font-bold">
-                                  U:{rowZnAvgUp || '-'} L:{rowZnAvgLo || '-'}
+                              {rowFlags.anyZn ? (
+                                <div className="text-[10px] leading-tight space-y-0.5">
+                                  <div className="text-indigo-300 font-bold">
+                                    {rowFlags.znUp ? `U:${rowZnAvgUp || '-'}` : ''}{rowFlags.znUp && rowFlags.znLo ? ' ' : ''}{rowFlags.znLo ? `L:${rowZnAvgLo || '-'}` : ''}
+                                  </div>
+                                  <div className="text-[9px] text-slate-400">
+                                    Avg: <span className="font-bold text-indigo-200">{rowZnOverall}</span>
+                                  </div>
                                 </div>
-                                <div className="text-[9px] text-slate-400">
-                                  Avg: <span className="font-bold text-indigo-200">{rowZnOverall}</span>
-                                </div>
-                              </div>
+                              ) : (
+                                <span className="text-[10px] text-slate-600">-</span>
+                              )}
                             </td>
                           )}
 
                           {/* Dynamic Multi-point Flux weight (Up / Lo) */}
-                          {Array.from({ length: fluxPointCount }).map((_, pIdx) => {
+                          {tableVisibleFields.anyFlux && Array.from({ length: fluxPointCount }).map((_, pIdx) => {
                             const valUp = item.rzUp[pIdx] || '';
                             const valLo = item.rzLo[pIdx] || '';
-                            const isPtUpFail = isOutOfSpec(valUp, activeSpec.fluxMinUp, activeSpec.fluxMaxUp);
-                            const isPtLoFail = isOutOfSpec(valLo, activeSpec.fluxMinLo, activeSpec.fluxMaxLo);
+                            const isPtUpFail = rowFlags.fluxUp && isOutOfSpec(valUp, activeSpec.fluxMinUp, activeSpec.fluxMaxUp);
+                            const isPtLoFail = rowFlags.fluxLo && isOutOfSpec(valLo, activeSpec.fluxMinLo, activeSpec.fluxMaxLo);
 
                             return (
                               <React.Fragment key={`flux-pt-${pIdx}`}>
-                                <td className="px-1 py-2.5 text-center bg-emerald-950/10 border-l border-slate-800/60">
-                                  <input 
-                                    type="number" step="0.01" 
-                                    placeholder={`Up ${pIdx + 1}`} 
-                                    value={valUp} 
-                                    onChange={(e) => handleDynamicPointChange(item.id, 'rzUp', pIdx, e.target.value)} 
-                                    className={`w-14 text-center border rounded-lg px-1 py-1.5 font-mono font-bold text-xs outline-none ${
-                                      isPtUpFail ? 'border-rose-500 bg-rose-950/80 text-rose-300' : 'bg-slate-950 border-slate-800 text-emerald-300 focus:border-emerald-500'
-                                    }`} 
-                                  />
-                                </td>
-                                <td className="px-1 py-2.5 text-center bg-emerald-950/10">
-                                  <input 
-                                    type="number" step="0.01" 
-                                    placeholder={`Lo ${pIdx + 1}`} 
-                                    value={valLo} 
-                                    onChange={(e) => handleDynamicPointChange(item.id, 'rzLo', pIdx, e.target.value)} 
-                                    className={`w-14 text-center border rounded-lg px-1 py-1.5 font-mono font-bold text-xs outline-none ${
-                                      isPtLoFail ? 'border-rose-500 bg-rose-950/80 text-rose-300' : 'bg-slate-950 border-slate-800 text-emerald-300 focus:border-emerald-500'
-                                    }`} 
-                                  />
-                                </td>
+                                {tableVisibleFields.fluxUp && (
+                                  <td className="px-1 py-2.5 text-center bg-emerald-950/10 border-l border-slate-800/60">
+                                    {rowFlags.fluxUp ? (
+                                      <input 
+                                        type="number" step="0.01" 
+                                        placeholder={`Up ${pIdx + 1}`} 
+                                        value={valUp} 
+                                        onChange={(e) => handleDynamicPointChange(item.id, 'rzUp', pIdx, e.target.value)} 
+                                        className={`w-14 text-center border rounded-lg px-1 py-1.5 font-mono font-bold text-xs outline-none ${
+                                          isPtUpFail ? 'border-rose-500 bg-rose-950/80 text-rose-300' : 'bg-slate-950 border-slate-800 text-emerald-300 focus:border-emerald-500'
+                                        }`} 
+                                      />
+                                    ) : (
+                                      <span className="text-[10px] text-slate-600">-</span>
+                                    )}
+                                  </td>
+                                )}
+                                {tableVisibleFields.fluxLo && (
+                                  <td className={`px-1 py-2.5 text-center bg-emerald-950/10 ${!tableVisibleFields.fluxUp ? 'border-l border-slate-800/60' : ''}`}>
+                                    {rowFlags.fluxLo ? (
+                                      <input 
+                                        type="number" step="0.01" 
+                                        placeholder={`Lo ${pIdx + 1}`} 
+                                        value={valLo} 
+                                        onChange={(e) => handleDynamicPointChange(item.id, 'rzLo', pIdx, e.target.value)} 
+                                        className={`w-14 text-center border rounded-lg px-1 py-1.5 font-mono font-bold text-xs outline-none ${
+                                          isPtLoFail ? 'border-rose-500 bg-rose-950/80 text-rose-300' : 'bg-slate-950 border-slate-800 text-emerald-300 focus:border-emerald-500'
+                                        }`} 
+                                      />
+                                    ) : (
+                                      <span className="text-[10px] text-slate-600">-</span>
+                                    )}
+                                  </td>
+                                )}
                               </React.Fragment>
                             );
                           })}
 
                           {/* Calculated Flux Summary Column when points > 1 */}
-                          {fluxPointCount > 1 && (
+                          {tableVisibleFields.anyFlux && fluxPointCount > 1 && (
                             <td className="px-2 py-2.5 text-center bg-emerald-950/20 border-l border-slate-800/60">
-                              <div className="text-[10px] leading-tight space-y-0.5">
-                                <div className="text-emerald-300 font-bold">
-                                  U:{rowFluxAvgUp || '-'} L:{rowFluxAvgLo || '-'}
+                              {rowFlags.anyFlux ? (
+                                <div className="text-[10px] leading-tight space-y-0.5">
+                                  <div className="text-emerald-300 font-bold">
+                                    {rowFlags.fluxUp ? `U:${rowFluxAvgUp || '-'}` : ''}{rowFlags.fluxUp && rowFlags.fluxLo ? ' ' : ''}{rowFlags.fluxLo ? `L:${rowFluxAvgLo || '-'}` : ''}
+                                  </div>
+                                  <div className="text-[9px] text-slate-400">
+                                    Avg: <span className="font-bold text-emerald-200">{rowFluxOverall}</span>
+                                  </div>
                                 </div>
-                                <div className="text-[9px] text-slate-400">
-                                  Avg: <span className="font-bold text-emerald-200">{rowFluxOverall}</span>
-                                </div>
-                              </div>
+                              ) : (
+                                <span className="text-[10px] text-slate-600">-</span>
+                              )}
                             </td>
                           )}
 
                           {/* Dynamic Multi-point Coverage % (Up / Lo) */}
-                          {Array.from({ length: coveragePointCount }).map((_, pIdx) => {
+                          {tableVisibleFields.anyCov && Array.from({ length: coveragePointCount }).map((_, pIdx) => {
                             const valUp = item.rtUp[pIdx] || '';
                             const valLo = item.rtLo[pIdx] || '';
-                            const isPtUpFail = parseFloat(activeSpec.coverageUp) > 0 && valUp !== '' && parseFloat(valUp) < parseFloat(activeSpec.coverageUp);
-                            const isPtLoFail = parseFloat(activeSpec.coverageLo) > 0 && valLo !== '' && parseFloat(valLo) < parseFloat(activeSpec.coverageLo);
+                            const isPtUpFail = rowFlags.covUp && parseFloat(activeSpec.coverageUp) > 0 && valUp !== '' && parseFloat(valUp) < parseFloat(activeSpec.coverageUp);
+                            const isPtLoFail = rowFlags.covLo && parseFloat(activeSpec.coverageLo) > 0 && valLo !== '' && parseFloat(valLo) < parseFloat(activeSpec.coverageLo);
 
                             return (
                               <React.Fragment key={`cov-pt-${pIdx}`}>
-                                <td className="px-1 py-2.5 text-center bg-amber-950/10 border-l border-slate-800/60">
-                                  <input 
-                                    type="number" step="0.1" 
-                                    placeholder={`Up ${pIdx + 1}`} 
-                                    value={valUp} 
-                                    onChange={(e) => handleDynamicPointChange(item.id, 'rtUp', pIdx, e.target.value)} 
-                                    className={`w-14 text-center border rounded-lg px-1 py-1.5 font-mono font-bold text-xs outline-none ${
-                                      isPtUpFail ? 'border-rose-500 bg-rose-950/80 text-rose-300' : 'bg-slate-950 border-slate-800 text-amber-300 focus:border-amber-500'
-                                    }`} 
-                                  />
-                                </td>
-                                <td className="px-1 py-2.5 text-center bg-amber-950/10">
-                                  <input 
-                                    type="number" step="0.1" 
-                                    placeholder={`Lo ${pIdx + 1}`} 
-                                    value={valLo} 
-                                    onChange={(e) => handleDynamicPointChange(item.id, 'rtLo', pIdx, e.target.value)} 
-                                    className={`w-14 text-center border rounded-lg px-1 py-1.5 font-mono font-bold text-xs outline-none ${
-                                      isPtLoFail ? 'border-rose-500 bg-rose-950/80 text-rose-300' : 'bg-slate-950 border-slate-800 text-amber-300 focus:border-amber-500'
-                                    }`} 
-                                  />
-                                </td>
+                                {tableVisibleFields.covUp && (
+                                  <td className="px-1 py-2.5 text-center bg-amber-950/10 border-l border-slate-800/60">
+                                    {rowFlags.covUp ? (
+                                      <input 
+                                        type="number" step="0.1" 
+                                        placeholder={`Up ${pIdx + 1}`} 
+                                        value={valUp} 
+                                        onChange={(e) => handleDynamicPointChange(item.id, 'rtUp', pIdx, e.target.value)} 
+                                        className={`w-14 text-center border rounded-lg px-1 py-1.5 font-mono font-bold text-xs outline-none ${
+                                          isPtUpFail ? 'border-rose-500 bg-rose-950/80 text-rose-300' : 'bg-slate-950 border-slate-800 text-amber-300 focus:border-amber-500'
+                                        }`} 
+                                      />
+                                    ) : (
+                                      <span className="text-[10px] text-slate-600">-</span>
+                                    )}
+                                  </td>
+                                )}
+                                {tableVisibleFields.covLo && (
+                                  <td className={`px-1 py-2.5 text-center bg-amber-950/10 ${!tableVisibleFields.covUp ? 'border-l border-slate-800/60' : ''}`}>
+                                    {rowFlags.covLo ? (
+                                      <input 
+                                        type="number" step="0.1" 
+                                        placeholder={`Lo ${pIdx + 1}`} 
+                                        value={valLo} 
+                                        onChange={(e) => handleDynamicPointChange(item.id, 'rtLo', pIdx, e.target.value)} 
+                                        className={`w-14 text-center border rounded-lg px-1 py-1.5 font-mono font-bold text-xs outline-none ${
+                                          isPtLoFail ? 'border-rose-500 bg-rose-950/80 text-rose-300' : 'bg-slate-950 border-slate-800 text-amber-300 focus:border-amber-500'
+                                        }`} 
+                                      />
+                                    ) : (
+                                      <span className="text-[10px] text-slate-600">-</span>
+                                    )}
+                                  </td>
+                                )}
                               </React.Fragment>
                             );
                           })}
 
                           {/* Calculated Coverage Summary Column when points > 1 */}
-                          {coveragePointCount > 1 && (
+                          {tableVisibleFields.anyCov && coveragePointCount > 1 && (
                             <td className="px-2 py-2.5 text-center bg-amber-950/20 border-l border-slate-800/60">
-                              <div className="text-[10px] leading-tight space-y-0.5">
-                                <div className="text-amber-300 font-bold">
-                                  U:{rowCovAvgUp || '-'} L:{rowCovAvgLo || '-'}
+                              {rowFlags.anyCov ? (
+                                <div className="text-[10px] leading-tight space-y-0.5">
+                                  <div className="text-amber-300 font-bold">
+                                    {rowFlags.covUp ? `U:${rowCovAvgUp || '-'}` : ''}{rowFlags.covUp && rowFlags.covLo ? ' ' : ''}{rowFlags.covLo ? `L:${rowCovAvgLo || '-'}` : ''}
+                                  </div>
+                                  <div className="text-[9px] text-slate-400">
+                                    Avg: <span className="font-bold text-amber-200">{rowCovOverall}%</span>
+                                  </div>
                                 </div>
-                                <div className="text-[9px] text-slate-400">
-                                  Avg: <span className="font-bold text-amber-200">{rowCovOverall}%</span>
-                                </div>
-                              </div>
+                              ) : (
+                                <span className="text-[10px] text-slate-600">-</span>
+                              )}
                             </td>
                           )}
 
@@ -2807,7 +3092,7 @@ export const XRayMeasurementApp: React.FC<XRayMeasurementAppProps> = ({
                 {isTh ? 'ตั้งค่า Spec มาตรฐาน (Profile Specifications)' : 'Profile Specifications Control'}
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                {isTh ? 'กำหนดขีดจำกัด Min/Max ของ Zn weight, Flux weight และ Coverage %' : 'Manage Min/Max specs for Zn weight, Flux weight & Coverage %'}
+                {isTh ? 'กำหนดขีดจำกัด Min/Max ของ Zn weight, Flux weight และ Coverage % (หากตั้งค่าเป็น 0 หรือไม่ระบุ ระบบจะตัดฟิลด์นั้นออกจากตารางบันทึกอัตโนมัติ)' : 'Manage Min/Max specs for Zn weight, Flux weight & Coverage % (fields set to 0 or left blank are automatically omitted from entry table)'}
               </p>
             </div>
 
@@ -3784,9 +4069,11 @@ export const XRayMeasurementApp: React.FC<XRayMeasurementAppProps> = ({
                       </td>
                       <td className={`px-3 py-3 text-center ${isLight ? 'text-amber-700' : 'text-amber-300'}`}>
                         <div>
-                          {formatPointsDisplay(ins.rtUp)}% / {formatPointsDisplay(ins.rtLo)}%
+                          {formatPointsDisplay(ins.rtUp) === '-' && formatPointsDisplay(ins.rtLo) === '-'
+                            ? '-'
+                            : `${formatPointsDisplay(ins.rtUp) === '-' ? '-' : `${formatPointsDisplay(ins.rtUp)}%`} / ${formatPointsDisplay(ins.rtLo) === '-' ? '-' : `${formatPointsDisplay(ins.rtLo)}%`}`}
                         </div>
-                        {(ins.coverageAvgTotal || ins.coverageAvgUp || ins.coverageAvgLo || (Array.isArray(ins.rtUp) && ins.rtUp.length > 1) || (Array.isArray(ins.rtLo) && ins.rtLo.length > 1)) && (
+                        {((ins.coverageAvgTotal && ins.coverageAvgTotal !== '-') || (ins.coverageAvgUp && ins.coverageAvgUp !== '-') || (ins.coverageAvgLo && ins.coverageAvgLo !== '-') || (Array.isArray(ins.rtUp) && ins.rtUp.length > 1) || (Array.isArray(ins.rtLo) && ins.rtLo.length > 1)) && (
                           <div className={`text-[10px] font-mono mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                             Avg: <span className={`font-bold ${isLight ? 'text-amber-900' : 'text-amber-200'}`}>{ins.coverageAvgTotal || getOverallAvg(ins.rtUp, ins.rtLo, 1)}%</span> (U:{ins.coverageAvgUp || calcAvg(ins.rtUp, 1) || '-'}% L:{ins.coverageAvgLo || calcAvg(ins.rtLo, 1) || '-'}%)
                           </div>
