@@ -1079,15 +1079,42 @@ export const ThicknessWallApp: React.FC<ThicknessWallAppProps> = ({
     { item: 'T1', min: 2.1, max: 2.5 }
   ]);
 
-  // History Edit Auth & Modal States
+  // History Edit & Delete Auth Modal States
+  const [historyAuthMode, setHistoryAuthMode] = useState<'edit' | 'delete'>('edit');
   const [targetEditHistoryItem, setTargetEditHistoryItem] = useState<ThicknessWallRecord | null>(null);
+  const [targetDeleteHistoryItem, setTargetDeleteHistoryItem] = useState<ThicknessWallRecord | null>(null);
   const [editingHistoryItem, setEditingHistoryItem] = useState<ThicknessWallRecord | null>(null);
   const [isHistoryAuthOpen, setIsHistoryAuthOpen] = useState(false);
   const [historyAuthPassword, setHistoryAuthPassword] = useState('');
   const [historyAuthError, setHistoryAuthError] = useState(false);
 
+  const isSameThicknessRecord = (a: ThicknessWallRecord, b: ThicknessWallRecord) => {
+    if (a.docId && b.docId) return a.docId === b.docId;
+    if (a.id && b.id) return a.id === b.id;
+    return a === b;
+  };
+
+  const closeHistoryAuthModal = () => {
+    setIsHistoryAuthOpen(false);
+    setHistoryAuthPassword('');
+    setHistoryAuthError(false);
+    setTargetEditHistoryItem(null);
+    setTargetDeleteHistoryItem(null);
+  };
+
   const handleRequestEditHistory = (item: ThicknessWallRecord) => {
+    setHistoryAuthMode('edit');
+    setTargetDeleteHistoryItem(null);
     setTargetEditHistoryItem(item);
+    setHistoryAuthPassword('');
+    setHistoryAuthError(false);
+    setIsHistoryAuthOpen(true);
+  };
+
+  const handleRequestDeleteHistory = (item: ThicknessWallRecord) => {
+    setHistoryAuthMode('delete');
+    setTargetEditHistoryItem(null);
+    setTargetDeleteHistoryItem(item);
     setHistoryAuthPassword('');
     setHistoryAuthError(false);
     setIsHistoryAuthOpen(true);
@@ -1095,11 +1122,23 @@ export const ThicknessWallApp: React.FC<ThicknessWallAppProps> = ({
 
   const handleVerifyHistoryPassword = (e: React.FormEvent) => {
     e.preventDefault();
-    if (historyAuthPassword === 'admin2026') {
+    if (historyAuthPassword === ADMIN_PASS) {
       setIsHistoryAuthOpen(false);
       setHistoryAuthError(false);
-      if (targetEditHistoryItem) {
+      setHistoryAuthPassword('');
+
+      if (historyAuthMode === 'edit' && targetEditHistoryItem) {
         setEditingHistoryItem(JSON.parse(JSON.stringify(targetEditHistoryItem)));
+      } else if (historyAuthMode === 'delete' && targetDeleteHistoryItem) {
+        const deletedItem = targetDeleteHistoryItem;
+        setSavedRecords(prev => prev.filter(ins => !isSameThicknessRecord(ins, deletedItem)));
+        setTargetDeleteHistoryItem(null);
+        setStatus({
+          type: 'success',
+          message: isTh
+            ? `ลบข้อมูลเรียบร้อยแล้ว (Coil: ${deletedItem.coil || '-'} | Profile: ${deletedItem.profile || '-'})`
+            : `Deleted record successfully (Coil: ${deletedItem.coil || '-'} | Profile: ${deletedItem.profile || '-'})`
+        });
       }
     } else {
       setHistoryAuthError(true);
@@ -1109,7 +1148,7 @@ export const ThicknessWallApp: React.FC<ThicknessWallAppProps> = ({
 
   const handleSaveEditedHistory = () => {
     if (!editingHistoryItem) return;
-    setSavedRecords(prev => prev.map(ins => ins.id === editingHistoryItem.id ? editingHistoryItem : ins));
+    setSavedRecords(prev => prev.map(ins => isSameThicknessRecord(ins, editingHistoryItem) ? editingHistoryItem : ins));
     setEditingHistoryItem(null);
     setTargetEditHistoryItem(null);
   };
@@ -2635,19 +2674,34 @@ export const ThicknessWallApp: React.FC<ThicknessWallAppProps> = ({
                           </span>
                         </td>
                         <td className="p-2">
-                          <button
-                            type="button"
-                            onClick={() => handleRequestEditHistory(rec)}
-                            className={`p-1.5 rounded-lg transition border flex items-center justify-center gap-1 text-[11px] font-bold mx-auto ${
-                              isLight
-                                ? 'bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-300'
-                                : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border-amber-500/30'
-                            }`}
-                            title="แก้ไขข้อมูล (ต้องใส่ Password)"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span>แก้ไข</span>
-                          </button>
+                          <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => handleRequestEditHistory(rec)}
+                              className={`px-2.5 py-1.5 rounded-lg transition border flex items-center justify-center gap-1 text-[11px] font-bold ${
+                                isLight
+                                  ? 'bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-300'
+                                  : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border-amber-500/30'
+                              }`}
+                              title={isTh ? 'แก้ไขข้อมูล (ต้องยืนยันรหัส Admin)' : 'Edit record (Admin password required)'}
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>{isTh ? 'แก้ไข' : 'Edit'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRequestDeleteHistory(rec)}
+                              className={`px-2.5 py-1.5 rounded-lg transition border flex items-center justify-center gap-1 text-[11px] font-bold ${
+                                isLight
+                                  ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-300'
+                                  : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border-rose-500/30'
+                              }`}
+                              title={isTh ? 'ลบข้อมูล (ต้องยืนยันรหัส Admin)' : 'Delete record (Admin password required)'}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>{isTh ? 'ลบ' : 'Delete'}</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -3486,43 +3540,102 @@ export const ThicknessWallApp: React.FC<ThicknessWallAppProps> = ({
         </div>
       )}
 
-      {/* EDIT HISTORY AUTHENTICATION MODAL */}
+      {/* EDIT / DELETE HISTORY ADMIN AUTHENTICATION MODAL */}
       {isHistoryAuthOpen && (
         <div className="fixed inset-0 z-[110] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 w-full max-w-md rounded-3xl p-6 space-y-5 shadow-2xl relative">
+          <div className={`border w-full max-w-md rounded-3xl p-6 space-y-5 shadow-2xl relative ${
+            isLight ? 'bg-white border-slate-200' : 'bg-slate-900 border-slate-800'
+          }`}>
             <button
-              onClick={() => setIsHistoryAuthOpen(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white"
+              type="button"
+              onClick={closeHistoryAuthModal}
+              className={`absolute top-4 right-4 transition ${
+                isLight ? 'text-slate-400 hover:text-slate-700' : 'text-slate-400 hover:text-white'
+              }`}
             >
               <X className="w-5 h-5" />
             </button>
             
             <div className="text-center space-y-2">
-              <div className="w-14 h-14 bg-amber-500/10 text-amber-400 rounded-2xl border border-amber-500/20 flex items-center justify-center mx-auto">
-                <Lock className="w-7 h-7" />
+              <div className={`w-14 h-14 rounded-2xl border flex items-center justify-center mx-auto ${
+                historyAuthMode === 'delete'
+                  ? isLight
+                    ? 'bg-rose-50 text-rose-600 border-rose-200'
+                    : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                  : isLight
+                    ? 'bg-amber-50 text-amber-600 border-amber-200'
+                    : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+              }`}>
+                {historyAuthMode === 'delete' ? <Trash2 className="w-7 h-7" /> : <Lock className="w-7 h-7" />}
               </div>
-              <h3 className="text-lg font-bold text-white">
-                ยืนยันรหัสผ่านเพื่อแก้ไขข้อมูล
+              <h3 className={`text-lg font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                {historyAuthMode === 'delete'
+                  ? (isTh ? 'ยืนยันรหัส Admin เพื่อลบข้อมูล' : 'Confirm Admin Password to Delete')
+                  : (isTh ? 'ยืนยันรหัสผ่านเพื่อแก้ไขข้อมูล' : 'Confirm Password to Edit Record')}
               </h3>
-              <p className="text-xs text-slate-400">
-                กรอกรหัสผ่านผู้ดูแลระบบเพื่อแก้ไขรายการตรวจวัด IPQA-07
+              <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                {historyAuthMode === 'delete'
+                  ? (isTh
+                      ? 'กรอกรหัสผ่านผู้ดูแลระบบ (Admin) เพื่อลบรายการตรวจวัด IPQA-07 ออกจากระบบถาวร'
+                      : 'Enter Admin password to permanently delete this IPQA-07 measurement record.')
+                  : (isTh
+                      ? 'กรอกรหัสผ่านผู้ดูแลระบบเพื่อแก้ไขรายการตรวจวัด IPQA-07'
+                      : 'Enter Admin password to edit this IPQA-07 measurement record.')}
               </p>
             </div>
+
+            {(() => {
+              const targetItem = historyAuthMode === 'delete' ? targetDeleteHistoryItem : targetEditHistoryItem;
+              if (!targetItem) return null;
+              return (
+                <div className={`rounded-2xl border px-4 py-3 text-xs space-y-1 ${
+                  historyAuthMode === 'delete'
+                    ? isLight
+                      ? 'bg-rose-50/70 border-rose-200 text-rose-900'
+                      : 'bg-rose-950/30 border-rose-900/60 text-rose-200'
+                    : isLight
+                      ? 'bg-slate-50 border-slate-200 text-slate-700'
+                      : 'bg-slate-950/60 border-slate-800 text-slate-300'
+                }`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold">Coil: {targetItem.coil || '-'}</span>
+                    <span className="font-mono font-bold">Profile: {targetItem.profile || '-'}</span>
+                  </div>
+                  <div className={`flex items-center justify-between gap-2 text-[11px] ${
+                    isLight ? 'text-slate-500' : 'text-slate-400'
+                  }`}>
+                    <span>Sample: {targetItem.sample || '-'}</span>
+                    <span className="font-mono">{targetItem.timestamp}</span>
+                  </div>
+                </div>
+              );
+            })()}
 
             <form onSubmit={handleVerifyHistoryPassword} className="space-y-4">
               <div>
                 <input
                   type="password"
                   value={historyAuthPassword}
-                  onChange={(e) => setHistoryAuthPassword(e.target.value)}
-                  placeholder="รหัสผ่านผู้ดูแลระบบ"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-2xl px-4 py-3 text-center text-lg font-mono text-amber-300 focus:outline-none focus:border-amber-500"
+                  onChange={(e) => {
+                    setHistoryAuthPassword(e.target.value);
+                    if (historyAuthError) setHistoryAuthError(false);
+                  }}
+                  placeholder={isTh ? 'กรอกรหัสผ่าน Admin' : 'Enter Admin Password'}
+                  className={`w-full border rounded-2xl px-4 py-3 text-center text-lg font-mono focus:outline-none transition ${
+                    historyAuthMode === 'delete'
+                      ? isLight
+                        ? 'bg-slate-50 border-slate-300 text-rose-600 focus:border-rose-500'
+                        : 'bg-slate-950 border-slate-800 text-rose-300 focus:border-rose-500'
+                      : isLight
+                        ? 'bg-slate-50 border-slate-300 text-amber-700 focus:border-amber-500'
+                        : 'bg-slate-950 border-slate-800 text-amber-300 focus:border-amber-500'
+                  }`}
                   autoFocus
                 />
                 {historyAuthError && (
-                  <p className="text-xs text-rose-400 font-semibold text-center mt-2 flex items-center justify-center gap-1">
+                  <p className="text-xs text-rose-500 font-semibold text-center mt-2 flex items-center justify-center gap-1">
                     <AlertCircle className="w-3.5 h-3.5" />
-                    <span>รหัสผ่านไม่ถูกต้อง! กรุณาลองใหม่อีกครั้ง</span>
+                    <span>{isTh ? 'รหัสผ่าน Admin ไม่ถูกต้อง! กรุณาลองใหม่อีกครั้ง' : 'Incorrect Admin password. Please try again.'}</span>
                   </p>
                 )}
               </div>
@@ -3530,17 +3643,29 @@ export const ThicknessWallApp: React.FC<ThicknessWallAppProps> = ({
               <div className="flex gap-3">
                 <button
                   type="button"
-                  onClick={() => setIsHistoryAuthOpen(false)}
-                  className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs py-3 rounded-xl transition"
+                  onClick={closeHistoryAuthModal}
+                  className={`flex-1 font-bold text-xs py-3 rounded-xl transition ${
+                    isLight
+                      ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                      : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                  }`}
                 >
-                  ยกเลิก
+                  {isTh ? 'ยกเลิก' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs py-3 rounded-xl transition shadow-lg shadow-amber-600/20 flex items-center justify-center gap-1.5"
+                  className={`flex-1 text-white font-bold text-xs py-3 rounded-xl transition shadow-lg flex items-center justify-center gap-1.5 ${
+                    historyAuthMode === 'delete'
+                      ? 'bg-rose-600 hover:bg-rose-500 shadow-rose-600/20'
+                      : 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/20'
+                  }`}
                 >
-                  <Lock className="w-4 h-4" />
-                  <span>ปลดล็อกเพื่อแก้ไข</span>
+                  {historyAuthMode === 'delete' ? <Trash2 className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                  <span>
+                    {historyAuthMode === 'delete'
+                      ? (isTh ? 'ยืนยันและลบข้อมูล' : 'Confirm Delete')
+                      : (isTh ? 'ปลดล็อกเพื่อแก้ไข' : 'Unlock to Edit')}
+                  </span>
                 </button>
               </div>
             </form>
