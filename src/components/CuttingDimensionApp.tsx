@@ -209,6 +209,7 @@ const CuttingParameterRowCard: React.FC<CuttingParameterRowCardProps> = ({
   isTh,
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [yScaleMode, setYScaleMode] = useState<'spec' | 'data'>('spec');
   const safeGradId = `cut-grad-${(chartId || paramKey).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
 
   // Extract valid numeric data points for this SC key
@@ -258,26 +259,34 @@ const CuttingParameterRowCard: React.FC<CuttingParameterRowCardProps> = ({
     }).length;
   }, [validPoints, specMin, specMax]);
 
-  // Chart Dimensions
+  // Chart Dimensions (Expanded Y-axis height for clearer upward/downward trend visibility)
   const width = 1000;
-  const height = 240;
-  const padding = { top: 25, right: 35, bottom: 45, left: 65 };
+  const height = 340;
+  const padding = { top: 28, right: 35, bottom: 45, left: 74 };
   const innerWidth = width - padding.left - padding.right;
   const innerHeight = height - padding.top - padding.bottom;
 
-  // Calculate dynamic Y domain including spec limits and target with headroom
+  // Calculate tight Y domain so small dimensional changes are clearly visible
+  const hasSpecBounds = specTarget !== null || specMin !== null || specMax !== null;
   const values = validPoints.map(p => p.value);
-  if (specTarget !== null && specTarget !== undefined) values.push(specTarget);
-  if (specMin !== null && specMin !== undefined) values.push(specMin);
-  if (specMax !== null && specMax !== undefined) values.push(specMax);
+  if (yScaleMode === 'spec') {
+    if (specTarget !== null && specTarget !== undefined) values.push(specTarget);
+    if (specMin !== null && specMin !== undefined) values.push(specMin);
+    if (specMax !== null && specMax !== undefined) values.push(specMax);
+  }
 
   const rawMin = values.length > 0 ? Math.min(...values) : 0;
   const rawMax = values.length > 0 ? Math.max(...values) : 10;
-  const margin = Math.max((rawMax - rawMin) * 0.15, rawMax * 0.05, 0.1);
+  const rawSpread = rawMax - rawMin;
+  const margin = rawSpread > 0
+    ? Math.max(rawSpread * 0.14, 0.005)
+    : Math.max(Math.abs(rawMax) * 0.01, 0.05);
 
-  const domainMin = Math.max(0, parseFloat((rawMin - margin).toFixed(3)));
-  const domainMax = parseFloat((rawMax + margin).toFixed(3));
+  const unclampedMin = rawMin - margin;
+  const domainMin = rawMin >= 0 ? Math.max(0, parseFloat(unclampedMin.toFixed(4))) : parseFloat(unclampedMin.toFixed(4));
+  const domainMax = parseFloat((rawMax + margin).toFixed(4));
   const domainRange = domainMax - domainMin || 1;
+  const tickDecimals = domainRange < 0.25 ? 3 : domainRange < 15 ? 2 : 1;
 
   const getX = (index: number) => {
     if (count <= 1) return padding.left + innerWidth / 2;
@@ -288,13 +297,17 @@ const CuttingParameterRowCard: React.FC<CuttingParameterRowCardProps> = ({
     return padding.top + innerHeight - ((val - domainMin) / domainRange) * innerHeight;
   };
 
+  const isInYDomain = (val: number | null | undefined): val is number => {
+    return val !== null && val !== undefined && val >= domainMin && val <= domainMax;
+  };
+
   const pointsString = validPoints.map((p, i) => `${getX(i)},${getY(p.value)}`).join(' ');
   const areaPolygonString = count > 1 
     ? `${getX(0)},${padding.top + innerHeight} ${pointsString} ${getX(count - 1)},${padding.top + innerHeight}`
     : '';
 
-  // 5 grid lines
-  const gridSteps = 4;
+  // 7 horizontal grid ticks (6 intervals) for clearer vertical resolution
+  const gridSteps = 6;
   const gridLines = Array.from({ length: gridSteps + 1 }, (_, i) => {
     const val = domainMin + (domainRange / gridSteps) * i;
     const y = getY(val);
@@ -352,8 +365,30 @@ const CuttingParameterRowCard: React.FC<CuttingParameterRowCardProps> = ({
           </p>
         </div>
 
-        {/* Statistical Summary Badges */}
+        {/* Statistical Summary Badges & Y-Axis Scale Toggle */}
         <div className="flex flex-wrap items-center gap-2">
+          {count > 0 && hasSpecBounds && (
+            <button
+              type="button"
+              onClick={() => setYScaleMode(prev => (prev === 'spec' ? 'data' : 'spec'))}
+              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition flex items-center gap-1.5 ${
+                yScaleMode === 'data'
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                  : isLight
+                    ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
+                    : 'bg-indigo-950/50 hover:bg-indigo-900/60 text-indigo-300 border-indigo-800'
+              }`}
+              title={isTh ? 'สลับสเกลแกน Y ระหว่างพอดีค่าจริงกับรวมเส้น Spec' : 'Toggle Y-axis zoom between data range and spec limits'}
+            >
+              <TrendingUp className="w-3.5 h-3.5" />
+              <span>
+                {yScaleMode === 'data'
+                  ? (isTh ? 'แกน Y: ซูมค่าที่วัด' : 'Y: Data Zoom')
+                  : (isTh ? 'แกน Y: รวม Spec' : 'Y: Fit Spec')}
+              </span>
+            </button>
+          )}
+
           {/* Sample count N */}
           <div className={`px-3 py-1.5 rounded-xl border text-center ${
             isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-950 border-slate-800'
@@ -411,7 +446,7 @@ const CuttingParameterRowCard: React.FC<CuttingParameterRowCardProps> = ({
       {/* SVG Chart Area */}
       <div className="relative mt-4">
         {count === 0 ? (
-          <div className={`h-48 flex flex-col items-center justify-center text-xs border border-dashed rounded-xl ${
+          <div className={`h-56 flex flex-col items-center justify-center text-xs border border-dashed rounded-xl ${
             isLight ? 'bg-slate-50 border-slate-300 text-slate-600' : 'bg-slate-950/50 border-slate-800 text-slate-400'
           }`}>
             <BarChart3 className="w-8 h-8 opacity-30 mb-2" />
@@ -421,7 +456,7 @@ const CuttingParameterRowCard: React.FC<CuttingParameterRowCardProps> = ({
           <div className="w-full overflow-x-auto">
             <svg
               viewBox={`0 0 ${width} ${height}`}
-              className={`w-full h-56 sm:h-64 transition-colors select-none rounded-xl border ${
+              className={`w-full h-72 sm:h-80 lg:h-[340px] transition-colors select-none rounded-xl border ${
                 isLight ? 'bg-slate-50/70 border-slate-200' : 'bg-slate-950/70 border-slate-800/80'
               }`}
               onMouseLeave={() => setHoveredIdx(null)}
@@ -453,13 +488,13 @@ const CuttingParameterRowCard: React.FC<CuttingParameterRowCardProps> = ({
                     fontFamily="monospace"
                     fill={isLight ? '#64748b' : '#64748b'}
                   >
-                    {gl.val.toFixed(2)}
+                    {gl.val.toFixed(tickDecimals)}
                   </text>
                 </g>
               ))}
 
               {/* TARGET SPEC LINE (Dotted Cyan/Blue) */}
-              {specTarget !== null && specTarget !== undefined && (
+              {isInYDomain(specTarget) && (
                 <g>
                   <line
                     x1={padding.left}
@@ -485,7 +520,7 @@ const CuttingParameterRowCard: React.FC<CuttingParameterRowCardProps> = ({
               )}
 
               {/* SPEC MIN LIMIT LINE (Dashed Red/Orange) */}
-              {specMin !== null && specMin !== undefined && (
+              {isInYDomain(specMin) && (
                 <g>
                   <line
                     x1={padding.left}
@@ -511,7 +546,7 @@ const CuttingParameterRowCard: React.FC<CuttingParameterRowCardProps> = ({
               )}
 
               {/* SPEC MAX LIMIT LINE (Dashed Red/Orange) */}
-              {specMax !== null && specMax !== undefined && (
+              {isInYDomain(specMax) && (
                 <g>
                   <line
                     x1={padding.left}
