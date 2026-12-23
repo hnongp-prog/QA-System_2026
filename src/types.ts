@@ -673,6 +673,17 @@ export interface ZnWireInspectionRecord {
   _year?: string;
 }
 
+export interface CalibrationRangeResult {
+  rangeId?: string;
+  rangeLabel: string;
+  min?: string;
+  max?: string;
+  unit?: string;
+  error: number;
+  uncertainty?: number;
+  result: 'PASS' | 'FAIL';
+}
+
 export interface InstrumentCalHistoryItem {
   id?: string;
   type: 'CALIBRATION' | 'REPAIR_START' | 'REPAIR_END';
@@ -687,6 +698,7 @@ export interface InstrumentCalHistoryItem {
   officer?: string;
   shift?: string;
   note?: string;
+  rangeResults?: CalibrationRangeResult[];
   symptom?: string;
   detail?: string;
   repairBy?: string;
@@ -734,7 +746,7 @@ export interface InstrumentRecord {
   history?: InstrumentCalHistoryItem[];
   category?: string;
   calType?: 'EXTERNAL' | 'INTERNAL'; // ประเภทการสอบเทียบ: EXTERNAL (ภายนอก) / INTERNAL (ภายใน)
-  instrumentClass?: 'A' | 'B' | 'C' | 'D'; // ระดับความสำคัญของเครื่องมือวัด: Class A, B, C, D
+  instrumentClass?: 'A' | 'B' | 'C' | 'S'; // ระดับความสำคัญของเครื่องมือวัด: Class A, B, C, S
 }
 
 export interface FgCoilItem {

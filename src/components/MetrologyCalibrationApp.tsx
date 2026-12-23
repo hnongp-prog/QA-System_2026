@@ -36,6 +36,7 @@ import {
 import { 
   InstrumentRecord, 
   MeasurementRangeItem,
+  CalibrationRangeResult,
   InstrumentCalHistoryItem, 
   InstrumentRepairLog, 
   Language, 
@@ -222,10 +223,17 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
   // State with Real-time Cloud Sync
   const [instruments, setInstruments] = useCloudState<InstrumentRecord[]>('metrology_instruments', INITIAL_INSTRUMENTS);
 
+  const normalizeInstrumentClass = (cls?: string): 'A' | 'B' | 'C' | 'S' => {
+    if (cls === 'S' || cls === 'D') return 'S';
+    if (cls === 'B') return 'B';
+    if (cls === 'C') return 'C';
+    return 'A';
+  };
+
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'DUE_SOON' | 'EXPIRED' | 'REPAIRING'>('ALL');
-  const [classFilter, setClassFilter] = useState<'ALL' | 'A' | 'B' | 'C' | 'D'>('ALL');
+  const [classFilter, setClassFilter] = useState<'ALL' | 'A' | 'B' | 'C' | 'S'>('ALL');
   const [calTypeFilter, setCalTypeFilter] = useState<'ALL' | 'EXTERNAL' | 'INTERNAL'>('ALL');
 
   // Modals
@@ -247,7 +255,17 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
     actualError: '',
     uncertainty: '',
     officer: '',
-    note: ''
+    note: '',
+    rangeResults: [] as {
+      rangeId: string;
+      rangeLabel: string;
+      min: string;
+      max: string;
+      unit: string;
+      actualError: string;
+      uncertainty: string;
+    }[],
+    legacyOverallError: ''
   });
 
   // Status message bar
@@ -350,6 +368,220 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
       .join(', ');
   };
 
+  type CalRangeEntry = {
+    rangeId: string;
+    rangeLabel: string;
+    min: string;
+    max: string;
+    unit: string;
+    actualError: string;
+    uncertainty: string;
+  };
+
+  const formatSingleRangeLabel = (r: { min?: string; max?: string; unit?: string }): string => {
+    const minVal = (r.min || '').trim();
+    const maxVal = (r.max || '').trim();
+    const unitVal = (r.unit || '').trim();
+    if (minVal && maxVal) return `${minVal}-${maxVal} ${unitVal}`.trim();
+    if (maxVal) return `0-${maxVal} ${unitVal}`.trim();
+    if (minVal) return `${minVal} ${unitVal}`.trim();
+    return unitVal || '-';
+  };
+
+  const getInstrumentRangeDefs = (inst: InstrumentRecord): { id: string; min: string; max: string; unit: string; label: string }[] => {
+    if (inst.ranges && inst.ranges.length > 0) {
+      const validRanges = inst.ranges.filter(r => (r.min && r.min.trim() !== '') || (r.max && r.max.trim() !== ''));
+      if (validRanges.length > 0) {
+        return validRanges.map((r, idx) => {
+          const unit = (r.unit || inst.unit || '').trim();
+          return {
+            id: r.id || String(idx + 1),
+            min: (r.min || '').trim(),
+            max: (r.max || '').trim(),
+            unit,
+            label: formatSingleRangeLabel({ min: r.min, max: r.max, unit })
+          };
+        });
+      }
+    }
+
+    if (inst.range && inst.range.trim() !== '') {
+      const parsed = parseRangeStringToItems(inst.range);
+      if (parsed.ranges.length > 0) {
+        return parsed.ranges.map((r, idx) => {
+          const unit = (r.unit || inst.unit || '').trim();
+          return {
+            id: r.id || String(idx + 1),
+            min: r.min.trim(),
+            max: r.max.trim(),
+            unit,
+            label: formatSingleRangeLabel({ min: r.min, max: r.max, unit })
+          };
+        });
+      }
+    }
+
+    return [
+      {
+        id: '1',
+        min: '',
+        max: '',
+        unit: (inst.unit || '').trim(),
+        label: isTh ? 'ช่วงการวัดหลัก' : 'Primary Range'
+      }
+    ];
+  };
+
+  const buildCalRangeEntries = (
+    inst: InstrumentRecord,
+    existingResults?: CalibrationRangeResult[],
+    fallbackError?: number | string,
+    fallbackUncertainty?: number | string
+  ): CalRangeEntry[] => {
+    const defs = getInstrumentRangeDefs(inst);
+
+    if (existingResults && existingResults.length > 0) {
+      const usedIndexes = new Set<number>();
+      const entries: CalRangeEntry[] = defs.map((def) => {
+        const matchIdx = existingResults.findIndex(
+          (res, i) =>
+            !usedIndexes.has(i) &&
+            ((res.rangeId && res.rangeId === def.id) ||
+              res.rangeLabel.trim().toLowerCase() === def.label.trim().toLowerCase())
+        );
+
+        if (matchIdx >= 0) {
+          usedIndexes.add(matchIdx);
+          const matched = existingResults[matchIdx];
+          return {
+            rangeId: def.id,
+            rangeLabel: def.label,
+            min: def.min,
+            max: def.max,
+            unit: def.unit,
+            actualError: matched.error !== undefined ? String(matched.error) : '',
+            uncertainty: matched.uncertainty !== undefined ? String(matched.uncertainty) : ''
+          };
+        }
+
+        return {
+          rangeId: def.id,
+          rangeLabel: def.label,
+          min: def.min,
+          max: def.max,
+          unit: def.unit,
+          actualError: '',
+          uncertainty: ''
+        };
+      });
+
+      existingResults.forEach((res, i) => {
+        if (!usedIndexes.has(i)) {
+          entries.push({
+            rangeId: res.rangeId || `saved-${i + 1}`,
+            rangeLabel: res.rangeLabel,
+            min: res.min || '',
+            max: res.max || '',
+            unit: res.unit || '',
+            actualError: res.error !== undefined ? String(res.error) : '',
+            uncertainty: res.uncertainty !== undefined ? String(res.uncertainty) : ''
+          });
+        }
+      });
+
+      return entries;
+    }
+
+    const canPrefillSingle = defs.length === 1 && fallbackError !== undefined && String(fallbackError) !== '';
+    return defs.map((def) => ({
+      rangeId: def.id,
+      rangeLabel: def.label,
+      min: def.min,
+      max: def.max,
+      unit: def.unit,
+      actualError: canPrefillSingle ? String(fallbackError) : '',
+      uncertainty:
+        canPrefillSingle && fallbackUncertainty !== undefined && String(fallbackUncertainty) !== ''
+          ? String(fallbackUncertainty)
+          : ''
+    }));
+  };
+
+  const summarizeCalRangeEntries = (entries: CalRangeEntry[], spec: number) => {
+    const filled = entries
+      .map((entry, idx) => ({
+        idx,
+        err: parseFloat(entry.actualError),
+        unc: parseFloat(entry.uncertainty)
+      }))
+      .filter((item) => !isNaN(item.err));
+
+    if (filled.length === 0) {
+      return {
+        hasAnyError: false,
+        allFilled: false,
+        maxError: NaN,
+        maxUncertainty: NaN,
+        allPassed: false,
+        passCount: 0,
+        failCount: 0,
+        totalCount: entries.length
+      };
+    }
+
+    let maxError = filled[0].err;
+    let maxUncertainty = NaN;
+    let passCount = 0;
+    let failCount = 0;
+
+    filled.forEach((item) => {
+      if (Math.abs(item.err) > Math.abs(maxError)) {
+        maxError = item.err;
+      }
+      if (!isNaN(item.unc)) {
+        if (isNaN(maxUncertainty) || Math.abs(item.unc) > Math.abs(maxUncertainty)) {
+          maxUncertainty = item.unc;
+        }
+      }
+      if (Math.abs(item.err) <= spec) passCount++;
+      else failCount++;
+    });
+
+    const allFilled = filled.length === entries.length;
+    const allPassed = allFilled && failCount === 0;
+
+    return {
+      hasAnyError: true,
+      allFilled,
+      maxError,
+      maxUncertainty,
+      allPassed,
+      passCount,
+      failCount,
+      totalCount: entries.length
+    };
+  };
+
+  const buildCalibrationRangeResultsPayload = (entries: CalRangeEntry[], spec: number): CalibrationRangeResult[] => {
+    return entries.map((entry) => {
+      const errVal = parseFloat(entry.actualError);
+      const uncVal = parseFloat(entry.uncertainty);
+      const item: CalibrationRangeResult = {
+        rangeId: entry.rangeId,
+        rangeLabel: entry.rangeLabel,
+        min: entry.min,
+        max: entry.max,
+        unit: entry.unit,
+        error: errVal,
+        result: Math.abs(errVal) <= spec ? 'PASS' : 'FAIL'
+      };
+      if (!isNaN(uncVal)) {
+        item.uncertainty = uncVal;
+      }
+      return item;
+    });
+  };
+
   // Add / Edit Form State
   const [formData, setFormData] = useState({
     id: '',
@@ -370,7 +602,7 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
     startDate: new Date().toISOString().split('T')[0],
     frequency: '12',
     calType: 'EXTERNAL' as 'EXTERNAL' | 'INTERNAL',
-    instrumentClass: 'A' as 'A' | 'B' | 'C' | 'D'
+    instrumentClass: 'A' as 'A' | 'B' | 'C' | 'S'
   });
 
   // Cal Entry Form State
@@ -382,7 +614,8 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
     actualError: '',
     uncertainty: '',
     officer: 'Sompong P. (QA Metrology)',
-    note: ''
+    note: '',
+    rangeResults: [] as CalRangeEntry[]
   });
 
   // Repair Entry Form State
@@ -506,13 +739,14 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
   const filteredInstruments = useMemo(() => {
     return instruments.filter(inst => {
       const q = searchQuery.toLowerCase();
+      const instClass = normalizeInstrumentClass(inst.instrumentClass);
       const matchesSearch = 
         inst.id.toLowerCase().includes(q) ||
         inst.name.toLowerCase().includes(q) ||
         (inst.serialNo && inst.serialNo.toLowerCase().includes(q)) ||
         (inst.brand && inst.brand.toLowerCase().includes(q)) ||
         (inst.location && inst.location.toLowerCase().includes(q)) ||
-        (inst.instrumentClass && `class ${inst.instrumentClass}`.toLowerCase().includes(q)) ||
+        `class ${instClass}`.toLowerCase().includes(q) ||
         (inst.calType && inst.calType.toLowerCase().includes(q));
 
       if (!matchesSearch) return false;
@@ -526,8 +760,8 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
         if (statusFilter === 'REPAIRING' && statusInfo.label !== 'Repairing') return false;
       }
 
-      // Class filter (A, B, C, D)
-      if (classFilter !== 'ALL' && (inst.instrumentClass || 'A') !== classFilter) return false;
+      // Class filter (A, B, C, S)
+      if (classFilter !== 'ALL' && instClass !== classFilter) return false;
 
       // Cal Type filter (EXTERNAL, INTERNAL)
       if (calTypeFilter !== 'ALL' && (inst.calType || 'EXTERNAL') !== calTypeFilter) return false;
@@ -671,15 +905,46 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
     });
   };
 
+  // Open Calibration Entry Modal initialized with each defined range of the instrument
+  const openCalibrationModal = (inst: InstrumentRecord) => {
+    setCalModalItem(inst);
+    setCalFormData({
+      sendDate: new Date().toISOString().split('T')[0],
+      receiveDate: new Date().toISOString().split('T')[0],
+      lab: 'Internal Metrology Lab',
+      certNo: `CAL-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+      actualError: '',
+      uncertainty: '',
+      officer: 'Sompong P. (QA Metrology)',
+      note: '',
+      rangeResults: buildCalRangeEntries(inst)
+    });
+  };
+
   // Submit Calibration
   const handleSaveCalibration = (e: React.FormEvent) => {
     e.preventDefault();
     if (!calModalItem) return;
 
-    const errorVal = parseFloat(calFormData.actualError);
-    if (isNaN(errorVal)) return;
+    const entries = calFormData.rangeResults.length > 0
+      ? calFormData.rangeResults
+      : buildCalRangeEntries(calModalItem);
+    const summary = summarizeCalRangeEntries(entries, calModalItem.spec);
 
-    const isPassed = Math.abs(errorVal) <= calModalItem.spec;
+    if (!summary.allFilled || isNaN(summary.maxError)) {
+      setStatusMsg({
+        type: 'error',
+        message: isTh
+          ? 'กรุณากรอกค่า Error ให้ครบทุกช่วงการวัดก่อนบันทึก'
+          : 'Please enter Actual Error for every measurement range.'
+      });
+      return;
+    }
+
+    const rangeResultsPayload = buildCalibrationRangeResultsPayload(entries, calModalItem.spec);
+    const errorVal = summary.maxError;
+    const uncertaintyVal = isNaN(summary.maxUncertainty) ? 0 : summary.maxUncertainty;
+    const isPassed = summary.allPassed;
     const resultLabel: 'PASS' | 'FAIL' = isPassed ? 'PASS' : 'FAIL';
 
     const newHistoryItem: InstrumentCalHistoryItem = {
@@ -692,9 +957,10 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
       result: resultLabel,
       lab: calFormData.lab,
       certNo: calFormData.certNo,
-      uncertainty: parseFloat(calFormData.uncertainty) || 0,
+      uncertainty: uncertaintyVal,
       officer: calFormData.officer,
-      note: calFormData.note
+      note: calFormData.note,
+      rangeResults: rangeResultsPayload
     };
 
     setInstruments(prev => prev.map(item => {
@@ -712,9 +978,13 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
       return item;
     }));
 
+    const rangeSummaryText = rangeResultsPayload.length > 1
+      ? ` | Ranges: ${rangeResultsPayload.map(r => `${r.rangeLabel}: ±${r.error} (${r.result})`).join(', ')}`
+      : (rangeResultsPayload[0] ? ` | Range: ${rangeResultsPayload[0].rangeLabel}` : '');
+
     if (onLogNewActivity) {
       if (calFormData.officer) saveRecordedInspector(calFormData.officer);
-        onLogNewActivity({
+      onLogNewActivity({
         id: calModalItem.docId!,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         moduleCode: 'EQP-01',
@@ -723,8 +993,8 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
         inspector: calFormData.officer || 'Calibration Inspector',
         batchLot: `${calModalItem.id} (${calModalItem.name})`,
         result: isPassed ? 'PASS' : 'REJECT',
-        defectCount: isPassed ? 0 : 1,
-        remarks: `Error: ${errorVal} (Spec: ±${calModalItem.spec}), Cert: ${calFormData.certNo}`
+        defectCount: isPassed ? 0 : summary.failCount || 1,
+        remarks: `Max Error: ±${errorVal} (Spec: ±${calModalItem.spec}), Cert: ${calFormData.certNo}${rangeSummaryText}`
       });
     }
 
@@ -732,8 +1002,12 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
     setStatusMsg({
       type: isPassed ? 'success' : 'error',
       message: isPassed
-        ? isTh ? `บันทึกสอบเทียบ ${calModalItem.id} ผ่านเกณฑ์ (Error: ${errorVal})` : `Calibration PASSED for ${calModalItem.id}`
-        : isTh ? `บันทึกสอบเทียบ ${calModalItem.id} ไม่ผ่านเกณฑ์! (Error: ${errorVal} > Spec: ±${calModalItem.spec})` : `Calibration FAILED for ${calModalItem.id}`
+        ? isTh
+          ? `บันทึกสอบเทียบ ${calModalItem.id} ผ่านเกณฑ์ (${summary.passCount}/${summary.totalCount} ช่วงวัด, Max Error: ±${errorVal})`
+          : `Calibration PASSED for ${calModalItem.id} (${summary.passCount}/${summary.totalCount} ranges)`
+        : isTh
+          ? `บันทึกสอบเทียบ ${calModalItem.id} ไม่ผ่านเกณฑ์! (ไม่ผ่าน ${summary.failCount}/${summary.totalCount} ช่วงวัด, Max Error: ±${errorVal} > Spec: ±${calModalItem.spec})`
+          : `Calibration FAILED for ${calModalItem.id} (${summary.failCount}/${summary.totalCount} ranges out of spec)`
     });
   };
 
@@ -741,6 +1015,13 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
   const openEditLatestCalibration = (inst: InstrumentRecord, specificHistoryItem?: InstrumentCalHistoryItem) => {
     // Find latest calibration item in history if not specified
     const latestCal = specificHistoryItem || (inst.history ? inst.history.find(h => h.type === 'CALIBRATION') : undefined);
+    const hasSavedRangeResults = Boolean(latestCal?.rangeResults && latestCal.rangeResults.length > 0);
+    const initialRangeEntries = buildCalRangeEntries(
+      inst,
+      latestCal?.rangeResults,
+      latestCal?.error !== undefined ? latestCal.error : inst.lastError,
+      latestCal?.uncertainty
+    );
 
     setEditCalModalItem(inst);
     setTargetHistoryId(latestCal?.id || null);
@@ -752,7 +1033,11 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
       actualError: latestCal?.error !== undefined ? String(latestCal.error) : (inst.lastError !== undefined ? String(inst.lastError) : ''),
       uncertainty: latestCal?.uncertainty !== undefined ? String(latestCal.uncertainty) : '',
       officer: latestCal?.officer || 'Sompong P. (QA Metrology)',
-      note: latestCal?.note || ''
+      note: latestCal?.note || '',
+      rangeResults: initialRangeEntries,
+      legacyOverallError: !hasSavedRangeResults && initialRangeEntries.length > 1 && latestCal?.error !== undefined
+        ? String(latestCal.error)
+        : ''
     });
   };
 
@@ -767,10 +1052,25 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
     e.preventDefault();
     if (!editCalModalItem) return;
 
-    const errorVal = parseFloat(editCalFormData.actualError);
-    if (isNaN(errorVal)) return;
+    const entries = editCalFormData.rangeResults.length > 0
+      ? editCalFormData.rangeResults
+      : buildCalRangeEntries(editCalModalItem);
+    const summary = summarizeCalRangeEntries(entries, editCalModalItem.spec);
 
-    const isPassed = Math.abs(errorVal) <= editCalModalItem.spec;
+    if (!summary.allFilled || isNaN(summary.maxError)) {
+      setStatusMsg({
+        type: 'error',
+        message: isTh
+          ? 'กรุณากรอกค่า Error ให้ครบทุกช่วงการวัดก่อนบันทึกการแก้ไข'
+          : 'Please enter Actual Error for every measurement range.'
+      });
+      return;
+    }
+
+    const rangeResultsPayload = buildCalibrationRangeResultsPayload(entries, editCalModalItem.spec);
+    const errorVal = summary.maxError;
+    const uncertaintyVal = isNaN(summary.maxUncertainty) ? 0 : summary.maxUncertainty;
+    const isPassed = summary.allPassed;
     const resultLabel: 'PASS' | 'FAIL' = isPassed ? 'PASS' : 'FAIL';
 
     setInstruments(prev => prev.map(item => {
@@ -791,9 +1091,10 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
                 result: resultLabel,
                 lab: editCalFormData.lab,
                 certNo: editCalFormData.certNo,
-                uncertainty: parseFloat(editCalFormData.uncertainty) || 0,
+                uncertainty: uncertaintyVal,
                 officer: editCalFormData.officer,
-                note: editCalFormData.note
+                note: editCalFormData.note,
+                rangeResults: rangeResultsPayload
               };
             }
             return h;
@@ -812,9 +1113,10 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
               result: resultLabel,
               lab: editCalFormData.lab,
               certNo: editCalFormData.certNo,
-              uncertainty: parseFloat(editCalFormData.uncertainty) || 0,
+              uncertainty: uncertaintyVal,
               officer: editCalFormData.officer,
-              note: editCalFormData.note
+              note: editCalFormData.note,
+              rangeResults: rangeResultsPayload
             };
           } else {
             updatedHistory.unshift({
@@ -827,9 +1129,10 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
               result: resultLabel,
               lab: editCalFormData.lab,
               certNo: editCalFormData.certNo,
-              uncertainty: parseFloat(editCalFormData.uncertainty) || 0,
+              uncertainty: uncertaintyVal,
               officer: editCalFormData.officer,
-              note: editCalFormData.note
+              note: editCalFormData.note,
+              rangeResults: rangeResultsPayload
             });
           }
         }
@@ -845,6 +1148,10 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
       return item;
     }));
 
+    const rangeSummaryText = rangeResultsPayload.length > 1
+      ? ` | Ranges: ${rangeResultsPayload.map(r => `${r.rangeLabel}: ±${r.error} (${r.result})`).join(', ')}`
+      : (rangeResultsPayload[0] ? ` | Range: ${rangeResultsPayload[0].rangeLabel}` : '');
+
     if (onLogNewActivity) {
       if (editCalFormData.officer) saveRecordedInspector(editCalFormData.officer);
       onLogNewActivity({
@@ -856,8 +1163,8 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
         inspector: editCalFormData.officer || 'Calibration Inspector (Admin Edit)',
         batchLot: `${editCalModalItem.id} (${editCalModalItem.name})`,
         result: isPassed ? 'PASS' : 'REJECT',
-        defectCount: isPassed ? 0 : 1,
-        remarks: `[แก้ไขผลสอบเทียบ] Error: ${errorVal} (Spec: ±${editCalModalItem.spec}), Cert: ${editCalFormData.certNo}`
+        defectCount: isPassed ? 0 : summary.failCount || 1,
+        remarks: `[แก้ไขผลสอบเทียบ] Max Error: ±${errorVal} (Spec: ±${editCalModalItem.spec}), Cert: ${editCalFormData.certNo}${rangeSummaryText}`
       });
     }
 
@@ -866,7 +1173,7 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
     setStatusMsg({
       type: 'success',
       message: isTh 
-        ? `✓ แก้ไขบันทึกสอบเทียบล่าสุดของ ${editCalModalItem.id} เรียบร้อยแล้ว (Error: ${errorVal}, ผล: ${resultLabel})`
+        ? `✓ แก้ไขบันทึกสอบเทียบล่าสุดของ ${editCalModalItem.id} เรียบร้อยแล้ว (${summary.passCount}/${summary.totalCount} ช่วงผ่าน, Max Error: ±${errorVal}, ผล: ${resultLabel})`
         : `✓ Updated latest calibration for ${editCalModalItem.id} successfully`
     });
   };
@@ -962,7 +1269,7 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
       const st = getStatusInfo(inst);
       return [
         inst.id,
-        `Class ${inst.instrumentClass || 'A'}`,
+        `Class ${normalizeInstrumentClass(inst.instrumentClass)}`,
         inst.calType === 'INTERNAL' ? 'Internal (สอบเทียบภายใน)' : 'External (สอบเทียบภายนอก)',
         inst.name,
         inst.brand || "-",
@@ -1001,7 +1308,7 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
   const handlePrintTag = (inst: InstrumentRecord) => {
     const nextCal = calculateNextCal(inst.lastCalDate, inst.frequency) || '-';
     const statusInfo = getStatusInfo(inst);
-    const classLabel = `Class ${inst.instrumentClass || 'A'}`;
+    const classLabel = `Class ${normalizeInstrumentClass(inst.instrumentClass)}`;
     const calTypeLabel = inst.calType === 'INTERNAL' ? 'Internal (สอบเทียบภายใน)' : 'External (สอบเทียบภายนอก)';
 
     const qrData = `APP:EQP-01\nID:${inst.id}\nCLASS:${classLabel}\nTYPE:${inst.calType || 'EXTERNAL'}\nNAME:${inst.name}\nSERIAL:${inst.serialNo || '-'}\nSPEC:±${inst.spec}\nNEXT_CAL:${nextCal}\nSTATUS:${statusInfo.label}`;
@@ -1379,13 +1686,13 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
             <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">
               {isTh ? 'ระดับความสำคัญ (Class):' : 'Class:'}
             </span>
-            {(['ALL', 'A', 'B', 'C', 'D'] as const).map(cls => {
+            {(['ALL', 'A', 'B', 'C', 'S'] as const).map(cls => {
               const active = classFilter === cls;
               const colorCls = 
                 cls === 'A' ? (active ? 'bg-rose-600 text-white border-rose-500' : 'text-rose-400 border-rose-900/60 bg-rose-950/30 hover:bg-rose-950/60') :
                 cls === 'B' ? (active ? 'bg-amber-600 text-white border-amber-500' : 'text-amber-400 border-amber-900/60 bg-amber-950/30 hover:bg-amber-950/60') :
                 cls === 'C' ? (active ? 'bg-indigo-600 text-white border-indigo-500' : 'text-indigo-400 border-indigo-900/60 bg-indigo-950/30 hover:bg-indigo-950/60') :
-                cls === 'D' ? (active ? 'bg-teal-600 text-white border-teal-500' : 'text-teal-400 border-teal-900/60 bg-teal-950/30 hover:bg-teal-950/60') :
+                cls === 'S' ? (active ? 'bg-teal-600 text-white border-teal-500' : 'text-teal-400 border-teal-900/60 bg-teal-950/30 hover:bg-teal-950/60') :
                 active ? 'bg-slate-700 text-white border-slate-600' : 'text-slate-400 border-slate-800 bg-slate-950 hover:text-slate-200';
 
               return (
@@ -1487,12 +1794,12 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
                         <div className="flex items-center gap-1.5 flex-wrap mb-1">
                           <span className="font-mono font-bold text-indigo-300">{inst.id}</span>
                           <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
-                            inst.instrumentClass === 'A' || !inst.instrumentClass ? 'bg-rose-950/80 text-rose-300 border-rose-800' :
-                            inst.instrumentClass === 'B' ? 'bg-amber-950/80 text-amber-300 border-amber-800' :
-                            inst.instrumentClass === 'C' ? 'bg-indigo-950/80 text-indigo-300 border-indigo-800' :
+                            normalizeInstrumentClass(inst.instrumentClass) === 'A' ? 'bg-rose-950/80 text-rose-300 border-rose-800' :
+                            normalizeInstrumentClass(inst.instrumentClass) === 'B' ? 'bg-amber-950/80 text-amber-300 border-amber-800' :
+                            normalizeInstrumentClass(inst.instrumentClass) === 'C' ? 'bg-indigo-950/80 text-indigo-300 border-indigo-800' :
                             'bg-teal-950/80 text-teal-300 border-teal-800'
                           }`}>
-                            Class {inst.instrumentClass || 'A'}
+                            Class {normalizeInstrumentClass(inst.instrumentClass)}
                           </span>
                           <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
                             inst.calType === 'INTERNAL' 
@@ -1587,19 +1894,7 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
                           {!inst.isRepairing ? (
                             <>
                               <button
-                                onClick={() => {
-                                  setCalModalItem(inst);
-                                  setCalFormData({
-                                    sendDate: new Date().toISOString().split('T')[0],
-                                    receiveDate: new Date().toISOString().split('T')[0],
-                                    lab: 'Internal Metrology Lab',
-                                    certNo: `CAL-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
-                                    actualError: '',
-                                    uncertainty: '',
-                                    officer: 'Sompong P. (QA Metrology)',
-                                    note: ''
-                                  });
-                                }}
+                                onClick={() => openCalibrationModal(inst)}
                                 className="bg-emerald-950 hover:bg-emerald-900 border border-emerald-800 text-emerald-300 px-2.5 py-1 rounded-lg text-[10px] font-bold transition flex items-center gap-1"
                               >
                                 <CheckSquare className="w-3 h-3" />
@@ -1694,7 +1989,7 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
                                 startDate: inst.startDate || new Date().toISOString().split('T')[0],
                                 frequency: String(inst.frequency || 12),
                                 calType: inst.calType || 'EXTERNAL',
-                                instrumentClass: inst.instrumentClass || 'A'
+                                instrumentClass: normalizeInstrumentClass(inst.instrumentClass)
                               });
                               setShowAddModal(true);
                             })}
@@ -1801,7 +2096,7 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
                   </div>
                 </div>
 
-                {/* 2. Instrument Class Selection (A, B, C, D) */}
+                {/* 2. Instrument Class Selection (A, B, C, S) */}
                 <div>
                   <label className="text-[10px] font-bold text-slate-300 uppercase block mb-1.5 flex items-center justify-between">
                     <span>{isTh ? 'ระดับความสำคัญ (Instrument Class) *' : 'Instrument Class *'}</span>
@@ -1819,7 +2114,7 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
                       { classVal: 'A' as const, label: 'Class A', desc: 'Critical', descTh: 'วิกฤต/สูง', activeCls: 'bg-rose-950 border-rose-500 text-rose-200 ring-1 ring-rose-500' },
                       { classVal: 'B' as const, label: 'Class B', desc: 'Standard', descTh: 'มาตรฐาน/ผลิต', activeCls: 'bg-amber-950 border-amber-500 text-amber-200 ring-1 ring-amber-500' },
                       { classVal: 'C' as const, label: 'Class C', desc: 'Reference', descTh: 'อ้างอิง/ตรวจ', activeCls: 'bg-indigo-950 border-indigo-500 text-indigo-200 ring-1 ring-indigo-500' },
-                      { classVal: 'D' as const, label: 'Class D', desc: 'Auxiliary', descTh: 'เสริม/ทั่วไป', activeCls: 'bg-teal-950 border-teal-500 text-teal-200 ring-1 ring-teal-500' }
+                      { classVal: 'S' as const, label: 'Class S', desc: 'Auxiliary', descTh: 'เสริม/ทั่วไป', activeCls: 'bg-teal-950 border-teal-500 text-teal-200 ring-1 ring-teal-500' }
                     ].map(item => {
                       const isSel = formData.instrumentClass === item.classVal;
                       return (
@@ -2384,213 +2679,59 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
       )}
 
       {/* 2. Calibration Entry Modal */}
-      {calModalItem && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 w-full max-w-lg rounded-3xl p-6 space-y-5 shadow-2xl animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="p-2 bg-emerald-500/10 text-emerald-400 rounded-xl border border-emerald-500/20">
-                  <CheckSquare className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-white">{isTh ? 'บันทึกผลการสอบเทียบ (Calibration Entry)' : 'Record Calibration Result'}</h3>
-                  <p className="text-[10px] text-emerald-400 font-mono font-bold">{calModalItem.id} - {calModalItem.name}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setCalModalItem(null)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs flex items-center justify-between">
-              <div>
-                <span className="text-[10px] text-slate-500 uppercase font-bold block">Spec Limit</span>
-                <span className="font-mono font-bold text-amber-300 text-sm">± {calModalItem.spec}</span>
-              </div>
-              <div>
-                <span className="text-[10px] text-slate-500 uppercase font-bold block">Frequency</span>
-                <span className="font-mono font-bold text-indigo-300 text-sm">{formatFrequencyDisplay(calModalItem.frequency)}</span>
-              </div>
-            </div>
-
-            <form onSubmit={handleSaveCalibration} className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">วันที่ส่งสอบเทียบ</label>
-                  <input
-                    type="date"
-                    required
-                    value={calFormData.sendDate}
-                    onChange={(e) => setCalFormData(prev => ({ ...prev, sendDate: e.target.value }))}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">วันที่ได้รับคืน / วันสอบเทียบ</label>
-                  <input
-                    type="date"
-                    required
-                    value={calFormData.receiveDate}
-                    onChange={(e) => setCalFormData(prev => ({ ...prev, receiveDate: e.target.value }))}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">สถาบัน / ห้องปฏิบัติการสอบเทียบ</label>
-                  <input
-                    type="text"
-                    required
-                    value={calFormData.lab}
-                    onChange={(e) => setCalFormData(prev => ({ ...prev, lab: e.target.value }))}
-                    placeholder="เช่น NIMT, Internal Metrology"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">หมายเลขใบรับรอง (Cert No.)</label>
-                  <input
-                    type="text"
-                    required
-                    value={calFormData.certNo}
-                    onChange={(e) => setCalFormData(prev => ({ ...prev, certNo: e.target.value }))}
-                    placeholder="เช่น CAL-2026-0801"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-indigo-300 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">ค่า Error ที่วัดได้ (Actual Error) *</label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-2 text-slate-500 font-bold">±</span>
-                    <input
-                      type="number"
-                      step="0.0001"
-                      required
-                      value={calFormData.actualError}
-                      onChange={(e) => setCalFormData(prev => ({ ...prev, actualError: e.target.value }))}
-                      placeholder="เช่น 0.005"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-7 pr-3 py-2 text-xs font-mono font-bold text-emerald-300 focus:outline-none focus:border-indigo-500"
-                    />
+      {calModalItem && (() => {
+        const calSummary = summarizeCalRangeEntries(calFormData.rangeResults, calModalItem.spec);
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+            <div className="bg-slate-900 border border-slate-800 w-full max-w-2xl rounded-3xl p-6 space-y-5 shadow-2xl animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+              <div className="flex justify-between items-center border-b border-slate-800 pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="p-2 bg-emerald-500/10 text-emerald-400 rounded-xl border border-emerald-500/20">
+                    <CheckSquare className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-white">{isTh ? 'บันทึกผลการสอบเทียบ (Calibration Entry)' : 'Record Calibration Result'}</h3>
+                    <p className="text-[10px] text-emerald-400 font-mono font-bold">{calModalItem.id} - {calModalItem.name}</p>
                   </div>
                 </div>
-
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">ค่าความไม่แน่นอน (Uncertainty)</label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-2 text-slate-500 font-bold">±</span>
-                    <input
-                      type="number"
-                      step="0.0001"
-                      value={calFormData.uncertainty}
-                      onChange={(e) => setCalFormData(prev => ({ ...prev, uncertainty: e.target.value }))}
-                      placeholder="เช่น 0.001"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-7 pr-3 py-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">ผู้ตรวจสอบ / เจ้าหน้าที่</label>
-                <input
-                  type="text"
-                  required
-                  list="qa-inspector-list"
-                  value={calFormData.officer}
-                  onChange={(e) => setCalFormData(prev => ({ ...prev, officer: e.target.value }))}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">หมายเหตุ</label>
-                <textarea
-                  rows={2}
-                  value={calFormData.note}
-                  onChange={(e) => setCalFormData(prev => ({ ...prev, note: e.target.value }))}
-                  placeholder="รายละเอียดเพิ่มเติมเกี่ยวกับการสอบเทียบ..."
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
                 <button
                   type="button"
                   onClick={() => setCalModalItem(null)}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl transition"
+                  className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition"
                 >
-                  {isTh ? 'ยกเลิก' : 'Cancel'}
-                </button>
-                <button
-                  type="submit"
-                  className="px-6 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition shadow-lg shadow-emerald-600/20"
-                >
-                  {isTh ? 'ยืนยันผลการสอบเทียบ' : 'Confirm Calibration'}
+                  <X className="w-5 h-5" />
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
 
-      {/* 2.1 Edit Latest Calibration Modal (Admin Protected) */}
-      {editCalModalItem && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 w-full max-w-lg rounded-3xl p-6 space-y-5 shadow-2xl animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="p-2 bg-cyan-500/10 text-cyan-400 rounded-xl border border-cyan-500/20">
-                  <Edit3 className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base font-bold text-white">
-                      {isTh ? 'แก้ไขบันทึกผลสอบเทียบล่าสุด' : 'Edit Latest Calibration'}
-                    </h3>
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-indigo-950/90 text-indigo-300 border border-indigo-800/80 flex items-center gap-1 font-mono">
-                      <ShieldCheck className="w-3 h-3 text-indigo-400" /> Admin
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-cyan-400 font-mono font-bold">{editCalModalItem.id} - {editCalModalItem.name}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => { setEditCalModalItem(null); setTargetHistoryId(null); }}
-                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Spec & Live Evaluation Card */}
-            <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs grid grid-cols-2 sm:grid-cols-4 gap-3 items-center">
                 <div>
                   <span className="text-[10px] text-slate-500 uppercase font-bold block">Spec Limit</span>
-                  <span className="font-mono font-bold text-amber-300 text-sm">± {editCalModalItem.spec}</span>
+                  <span className="font-mono font-bold text-amber-300 text-sm">± {calModalItem.spec}</span>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-500 uppercase font-bold block">Frequency</span>
-                  <span className="font-mono font-bold text-indigo-300 text-sm">{formatFrequencyDisplay(editCalModalItem.frequency)}</span>
+                  <span className="font-mono font-bold text-indigo-300 text-sm">{formatFrequencyDisplay(calModalItem.frequency)}</span>
                 </div>
                 <div>
-                  <span className="text-[10px] text-slate-500 uppercase font-bold block">ประเมินผล (Live Result)</span>
-                  {editCalFormData.actualError !== '' && !isNaN(parseFloat(editCalFormData.actualError)) ? (
-                    Math.abs(parseFloat(editCalFormData.actualError)) <= editCalModalItem.spec ? (
-                      <span className="px-2 py-0.5 bg-emerald-950 text-emerald-300 border border-emerald-800 rounded font-bold text-xs inline-block">
-                        ✓ PASS (อยู่ในเกณฑ์)
+                  <span className="text-[10px] text-slate-500 uppercase font-bold block">{isTh ? 'จำนวนช่วงวัด' : 'Ranges'}</span>
+                  <span className="font-mono font-bold text-cyan-300 text-sm">
+                    {calFormData.rangeResults.length} {isTh ? 'ช่วง' : 'range(s)'}
+                  </span>
+                </div>
+                <div className="sm:text-right">
+                  <span className="text-[10px] text-slate-500 uppercase font-bold block">{isTh ? 'ประเมินผลรวม' : 'Overall Result'}</span>
+                  {calSummary.hasAnyError ? (
+                    calSummary.failCount > 0 ? (
+                      <span className="px-2 py-0.5 bg-rose-950 text-rose-300 border border-rose-800 rounded font-bold text-[11px] inline-block">
+                        ✕ FAIL ({calSummary.failCount}/{calSummary.totalCount})
+                      </span>
+                    ) : calSummary.allFilled ? (
+                      <span className="px-2 py-0.5 bg-emerald-950 text-emerald-300 border border-emerald-800 rounded font-bold text-[11px] inline-block">
+                        ✓ PASS ({calSummary.passCount}/{calSummary.totalCount})
                       </span>
                     ) : (
-                      <span className="px-2 py-0.5 bg-rose-950 text-rose-300 border border-rose-800 rounded font-bold text-xs inline-block">
-                        ✕ FAIL (เกินเกณฑ์ Spec)
+                      <span className="px-2 py-0.5 bg-slate-800 text-slate-300 border border-slate-700 rounded font-bold text-[10px] inline-block">
+                        {isTh ? `กรอกแล้ว ${calSummary.passCount}/${calSummary.totalCount}` : `${calSummary.passCount}/${calSummary.totalCount} entered`}
                       </span>
                     )
                   ) : (
@@ -2598,136 +2739,580 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
                   )}
                 </div>
               </div>
-              <div className="text-[10px] text-slate-400 bg-slate-900/60 px-2.5 py-1.5 rounded-lg border border-slate-800/80 flex items-center gap-1.5">
-                <AlertCircle className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                <span>{isTh ? 'ใช้แก้ไขข้อมูลที่บันทึกผิดพลาด เช่น ค่า Error, วันที่, หรือเลขที่ใบเซอร์ (ยืนยันรหัสผ่าน Admin เรียบร้อย)' : 'Use to correct erroneous records e.g. actual error, dates, or cert number.'}</span>
-              </div>
-            </div>
 
-            <form onSubmit={handleUpdateLatestCalibration} className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">วันที่ส่งสอบเทียบ</label>
-                  <input
-                    type="date"
-                    required
-                    value={editCalFormData.sendDate}
-                    onChange={(e) => setEditCalFormData(prev => ({ ...prev, sendDate: e.target.value }))}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">วันที่ได้รับคืน / วันสอบเทียบ</label>
-                  <input
-                    type="date"
-                    required
-                    value={editCalFormData.receiveDate}
-                    onChange={(e) => setEditCalFormData(prev => ({ ...prev, receiveDate: e.target.value }))}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">สถาบัน / ห้องปฏิบัติการสอบเทียบ</label>
-                  <input
-                    type="text"
-                    required
-                    value={editCalFormData.lab}
-                    onChange={(e) => setEditCalFormData(prev => ({ ...prev, lab: e.target.value }))}
-                    placeholder="เช่น NIMT, Internal Metrology"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">หมายเลขใบรับรอง (Cert No.)</label>
-                  <input
-                    type="text"
-                    required
-                    value={editCalFormData.certNo}
-                    onChange={(e) => setEditCalFormData(prev => ({ ...prev, certNo: e.target.value }))}
-                    placeholder="เช่น CAL-2026-0801"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-cyan-300 focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">ค่า Error ที่วัดได้ (Actual Error) *</label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-2 text-slate-500 font-bold">±</span>
+              <form onSubmit={handleSaveCalibration} className="space-y-4 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">วันที่ส่งสอบเทียบ</label>
                     <input
-                      type="number"
-                      step="0.0001"
+                      type="date"
                       required
-                      value={editCalFormData.actualError}
-                      onChange={(e) => setEditCalFormData(prev => ({ ...prev, actualError: e.target.value }))}
-                      placeholder="เช่น 0.005"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-7 pr-3 py-2 text-xs font-mono font-bold text-cyan-300 focus:outline-none focus:border-cyan-500"
+                      value={calFormData.sendDate}
+                      onChange={(e) => setCalFormData(prev => ({ ...prev, sendDate: e.target.value }))}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
                     />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">วันที่ได้รับคืน / วันสอบเทียบ</label>
+                    <input
+                      type="date"
+                      required
+                      value={calFormData.receiveDate}
+                      onChange={(e) => setCalFormData(prev => ({ ...prev, receiveDate: e.target.value }))}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">สถาบัน / ห้องปฏิบัติการสอบเทียบ</label>
+                    <input
+                      type="text"
+                      required
+                      value={calFormData.lab}
+                      onChange={(e) => setCalFormData(prev => ({ ...prev, lab: e.target.value }))}
+                      placeholder="เช่น NIMT, Internal Metrology"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">หมายเลขใบรับรอง (Cert No.)</label>
+                    <input
+                      type="text"
+                      required
+                      value={calFormData.certNo}
+                      onChange={(e) => setCalFormData(prev => ({ ...prev, certNo: e.target.value }))}
+                      placeholder="เช่น CAL-2026-0801"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-indigo-300 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Per-Range Calibration Results Section */}
+                <div className="bg-slate-950/90 border border-emerald-900/40 rounded-2xl p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                    <div className="flex items-center gap-2">
+                      <div className="p-1.5 bg-emerald-500/10 text-emerald-400 rounded-lg border border-emerald-500/20">
+                        <Ruler className="w-3.5 h-3.5" />
+                      </div>
+                      <div>
+                        <h4 className="text-[11px] font-bold text-white uppercase tracking-wider">
+                          {isTh ? 'รายการผลการสอบเทียบแยกตามช่วงการวัด' : 'Calibration Results by Measurement Range'}
+                        </h4>
+                        <p className="text-[9.5px] text-slate-400">
+                          {isTh
+                            ? `กรอกค่า Error และ Uncertainty ในแต่ละช่วงวัดที่กำหนดไว้ (เกณฑ์ Spec: ±${calModalItem.spec})`
+                            : `Enter Actual Error and Uncertainty for each defined measurement range (Spec: ±${calModalItem.spec})`}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-cyan-950/80 text-cyan-300 border border-cyan-800/80">
+                      {calFormData.rangeResults.length} {isTh ? 'ช่วงวัด' : 'Range(s)'}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    {calFormData.rangeResults.map((rangeRow, idx) => {
+                      const errVal = parseFloat(rangeRow.actualError);
+                      const hasErr = rangeRow.actualError !== '' && !isNaN(errVal);
+                      const rowPass = hasErr && Math.abs(errVal) <= calModalItem.spec;
+
+                      return (
+                        <div
+                          key={`${rangeRow.rangeId}-${idx}`}
+                          className={`p-2.5 rounded-xl border grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center transition ${
+                            hasErr
+                              ? rowPass
+                                ? 'bg-slate-900/90 border-emerald-800/60'
+                                : 'bg-rose-950/20 border-rose-800/70'
+                              : 'bg-slate-900/80 border-slate-800'
+                          }`}
+                        >
+                          <div className="sm:col-span-4 flex items-center gap-2 min-w-0">
+                            <span className="w-5 h-5 shrink-0 rounded-full bg-indigo-950 border border-indigo-800 text-indigo-300 text-[10px] font-mono font-bold flex items-center justify-center">
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <span className="text-[9px] text-slate-500 font-bold uppercase block leading-none">
+                                {isTh ? `ช่วงที่ ${idx + 1}` : `Range ${idx + 1}`}
+                              </span>
+                              <span className="text-xs font-mono font-bold text-cyan-300 truncate block" title={rangeRow.rangeLabel}>
+                                {rangeRow.rangeLabel}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="sm:col-span-3">
+                            <label className="text-[9px] text-slate-400 font-bold uppercase block mb-0.5">
+                              Error (±) *
+                            </label>
+                            <div className="relative">
+                              <span className="absolute left-2.5 top-1.5 text-slate-500 font-bold">±</span>
+                              <input
+                                type="number"
+                                step="0.0001"
+                                required
+                                value={rangeRow.actualError}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setCalFormData(prev => ({
+                                    ...prev,
+                                    rangeResults: prev.rangeResults.map((r, i) =>
+                                      i === idx ? { ...r, actualError: val } : r
+                                    )
+                                  }));
+                                }}
+                                placeholder="0.005"
+                                className={`w-full bg-slate-950 border rounded-lg pl-6 pr-2 py-1.5 text-xs font-mono font-bold focus:outline-none ${
+                                  hasErr && !rowPass
+                                    ? 'border-rose-700 text-rose-300 focus:border-rose-500'
+                                    : 'border-slate-800 text-emerald-300 focus:border-emerald-500'
+                                }`}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="sm:col-span-3">
+                            <label className="text-[9px] text-slate-400 font-bold uppercase block mb-0.5">
+                              Uncertainty (±)
+                            </label>
+                            <div className="relative">
+                              <span className="absolute left-2.5 top-1.5 text-slate-500 font-bold">±</span>
+                              <input
+                                type="number"
+                                step="0.0001"
+                                value={rangeRow.uncertainty}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setCalFormData(prev => ({
+                                    ...prev,
+                                    rangeResults: prev.rangeResults.map((r, i) =>
+                                      i === idx ? { ...r, uncertainty: val } : r
+                                    )
+                                  }));
+                                }}
+                                placeholder="0.001"
+                                className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-6 pr-2 py-1.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="sm:col-span-2 flex sm:justify-end">
+                            {hasErr ? (
+                              <span className={`px-2 py-1 rounded-lg text-[10px] font-bold border whitespace-nowrap ${
+                                rowPass
+                                  ? 'bg-emerald-950 text-emerald-300 border-emerald-800'
+                                  : 'bg-rose-950 text-rose-300 border-rose-800'
+                              }`}>
+                                {rowPass ? '✓ PASS' : '✕ FAIL'}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-slate-500 font-mono whitespace-nowrap">
+                                {isTh ? 'รอผล' : 'Pending'}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Summary of Max Error & Uncertainty */}
+                  <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                    <div className="flex flex-wrap items-center gap-3 font-mono">
+                      <span className="text-slate-400">
+                        {isTh ? 'Max Error:' : 'Max Error:'}{' '}
+                        <b className={calSummary.hasAnyError ? (calSummary.failCount > 0 ? 'text-rose-400' : 'text-emerald-400') : 'text-slate-500'}>
+                          {calSummary.hasAnyError && !isNaN(calSummary.maxError) ? `±${calSummary.maxError}` : '-'}
+                        </b>
+                      </span>
+                      <span className="text-slate-400">
+                        {isTh ? 'Max Uncertainty:' : 'Max Uncertainty:'}{' '}
+                        <b className="text-slate-200">
+                          {!isNaN(calSummary.maxUncertainty) ? `±${calSummary.maxUncertainty}` : '-'}
+                        </b>
+                      </span>
+                    </div>
+                    <span className="text-[9.5px] text-slate-500">
+                      {isTh ? 'เกณฑ์ผ่าน: ทุกช่วงวัดต้องมี |Error| ≤ Spec' : 'Rule: All ranges must meet |Error| ≤ Spec'}
+                    </span>
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">ค่าความไม่แน่นอน (Uncertainty)</label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-2 text-slate-500 font-bold">±</span>
-                    <input
-                      type="number"
-                      step="0.0001"
-                      value={editCalFormData.uncertainty}
-                      onChange={(e) => setEditCalFormData(prev => ({ ...prev, uncertainty: e.target.value }))}
-                      placeholder="เช่น 0.001"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-7 pr-3 py-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-cyan-500"
-                    />
+                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">ผู้ตรวจสอบ / เจ้าหน้าที่</label>
+                  <input
+                    type="text"
+                    required
+                    list="qa-inspector-list"
+                    value={calFormData.officer}
+                    onChange={(e) => setCalFormData(prev => ({ ...prev, officer: e.target.value }))}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">หมายเหตุ</label>
+                  <textarea
+                    rows={2}
+                    value={calFormData.note}
+                    onChange={(e) => setCalFormData(prev => ({ ...prev, note: e.target.value }))}
+                    placeholder="รายละเอียดเพิ่มเติมเกี่ยวกับการสอบเทียบ..."
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setCalModalItem(null)}
+                    className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl transition"
+                  >
+                    {isTh ? 'ยกเลิก' : 'Cancel'}
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-6 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition shadow-lg shadow-emerald-600/20"
+                  >
+                    {isTh ? 'ยืนยันผลการสอบเทียบ' : 'Confirm Calibration'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* 2.1 Edit Latest Calibration Modal (Admin Protected) */}
+      {editCalModalItem && (() => {
+        const editSummary = summarizeCalRangeEntries(editCalFormData.rangeResults, editCalModalItem.spec);
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+            <div className="bg-slate-900 border border-slate-800 w-full max-w-2xl rounded-3xl p-6 space-y-5 shadow-2xl animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+              <div className="flex justify-between items-center border-b border-slate-800 pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="p-2 bg-cyan-500/10 text-cyan-400 rounded-xl border border-cyan-500/20">
+                    <Edit3 className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-base font-bold text-white">
+                        {isTh ? 'แก้ไขบันทึกผลสอบเทียบล่าสุด' : 'Edit Latest Calibration'}
+                      </h3>
+                      <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-indigo-950/90 text-indigo-300 border border-indigo-800/80 flex items-center gap-1 font-mono">
+                        <ShieldCheck className="w-3 h-3 text-indigo-400" /> Admin
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-cyan-400 font-mono font-bold">{editCalModalItem.id} - {editCalModalItem.name}</p>
                   </div>
                 </div>
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">ผู้ตรวจสอบ / เจ้าหน้าที่</label>
-                <input
-                  type="text"
-                  required
-                  list="qa-inspector-list"
-                  value={editCalFormData.officer}
-                  onChange={(e) => setEditCalFormData(prev => ({ ...prev, officer: e.target.value }))}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">หมายเหตุ / เหตุผลการแก้ไข</label>
-                <textarea
-                  rows={2}
-                  value={editCalFormData.note}
-                  onChange={(e) => setEditCalFormData(prev => ({ ...prev, note: e.target.value }))}
-                  placeholder="เช่น แก้ไขเนื่องจากคีย์ค่า Error ผิดพลาด..."
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
                 <button
                   type="button"
                   onClick={() => { setEditCalModalItem(null); setTargetHistoryId(null); }}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl transition"
+                  className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition"
                 >
-                  {isTh ? 'ยกเลิก' : 'Cancel'}
-                </button>
-                <button
-                  type="submit"
-                  className="px-6 py-2 bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold rounded-xl transition shadow-lg shadow-cyan-600/20 active:scale-95"
-                >
-                  {isTh ? 'บันทึกการแก้ไข' : 'Save Changes'}
+                  <X className="w-5 h-5" />
                 </button>
               </div>
-            </form>
+
+              {/* Spec & Live Evaluation Card */}
+              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs space-y-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-center">
+                  <div>
+                    <span className="text-[10px] text-slate-500 uppercase font-bold block">Spec Limit</span>
+                    <span className="font-mono font-bold text-amber-300 text-sm">± {editCalModalItem.spec}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-500 uppercase font-bold block">Frequency</span>
+                    <span className="font-mono font-bold text-indigo-300 text-sm">{formatFrequencyDisplay(editCalModalItem.frequency)}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-500 uppercase font-bold block">{isTh ? 'จำนวนช่วงวัด' : 'Ranges'}</span>
+                    <span className="font-mono font-bold text-cyan-300 text-sm">
+                      {editCalFormData.rangeResults.length} {isTh ? 'ช่วง' : 'range(s)'}
+                    </span>
+                  </div>
+                  <div className="sm:text-right">
+                    <span className="text-[10px] text-slate-500 uppercase font-bold block">{isTh ? 'ประเมินผลรวม' : 'Live Result'}</span>
+                    {editSummary.hasAnyError ? (
+                      editSummary.failCount > 0 ? (
+                        <span className="px-2 py-0.5 bg-rose-950 text-rose-300 border border-rose-800 rounded font-bold text-[11px] inline-block">
+                          ✕ FAIL ({editSummary.failCount}/{editSummary.totalCount})
+                        </span>
+                      ) : editSummary.allFilled ? (
+                        <span className="px-2 py-0.5 bg-emerald-950 text-emerald-300 border border-emerald-800 rounded font-bold text-[11px] inline-block">
+                          ✓ PASS ({editSummary.passCount}/{editSummary.totalCount})
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 bg-slate-800 text-slate-300 border border-slate-700 rounded font-bold text-[10px] inline-block">
+                          {isTh ? `กรอกแล้ว ${editSummary.passCount}/${editSummary.totalCount}` : `${editSummary.passCount}/${editSummary.totalCount} entered`}
+                        </span>
+                      )
+                    ) : (
+                      <span className="text-slate-500 text-xs">-</span>
+                    )}
+                  </div>
+                </div>
+                <div className="text-[10px] text-slate-400 bg-slate-900/60 px-2.5 py-1.5 rounded-lg border border-slate-800/80 flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <span>{isTh ? 'ใช้แก้ไขข้อมูลที่บันทึกผิดพลาด เช่น ค่า Error รายช่วง, วันที่, หรือเลขที่ใบเซอร์ (ยืนยันรหัสผ่าน Admin เรียบร้อย)' : 'Use to correct erroneous records e.g. per-range error, dates, or cert number.'}</span>
+                </div>
+                {editCalFormData.legacyOverallError && (
+                  <div className="text-[10px] text-amber-300 bg-amber-950/30 px-2.5 py-1.5 rounded-lg border border-amber-800/50 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span>
+                      {isTh
+                        ? `บันทึกเดิมยังไม่ได้แยกช่วงวัด (Max Error เดิม: ±${editCalFormData.legacyOverallError}) กรุณาระบุค่า Error ให้ครบทุกช่วงวัด`
+                        : `Previous record had only overall Error (±${editCalFormData.legacyOverallError}). Please enter Error per range.`}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <form onSubmit={handleUpdateLatestCalibration} className="space-y-4 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">วันที่ส่งสอบเทียบ</label>
+                    <input
+                      type="date"
+                      required
+                      value={editCalFormData.sendDate}
+                      onChange={(e) => setEditCalFormData(prev => ({ ...prev, sendDate: e.target.value }))}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">วันที่ได้รับคืน / วันสอบเทียบ</label>
+                    <input
+                      type="date"
+                      required
+                      value={editCalFormData.receiveDate}
+                      onChange={(e) => setEditCalFormData(prev => ({ ...prev, receiveDate: e.target.value }))}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">สถาบัน / ห้องปฏิบัติการสอบเทียบ</label>
+                    <input
+                      type="text"
+                      required
+                      value={editCalFormData.lab}
+                      onChange={(e) => setEditCalFormData(prev => ({ ...prev, lab: e.target.value }))}
+                      placeholder="เช่น NIMT, Internal Metrology"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">หมายเลขใบรับรอง (Cert No.)</label>
+                    <input
+                      type="text"
+                      required
+                      value={editCalFormData.certNo}
+                      onChange={(e) => setEditCalFormData(prev => ({ ...prev, certNo: e.target.value }))}
+                      placeholder="เช่น CAL-2026-0801"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-cyan-300 focus:outline-none focus:border-cyan-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Per-Range Calibration Results Editor */}
+                <div className="bg-slate-950/90 border border-cyan-900/40 rounded-2xl p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                    <div className="flex items-center gap-2">
+                      <div className="p-1.5 bg-cyan-500/10 text-cyan-400 rounded-lg border border-cyan-500/20">
+                        <Ruler className="w-3.5 h-3.5" />
+                      </div>
+                      <div>
+                        <h4 className="text-[11px] font-bold text-white uppercase tracking-wider">
+                          {isTh ? 'รายการผลการสอบเทียบแยกตามช่วงการวัด' : 'Calibration Results by Measurement Range'}
+                        </h4>
+                        <p className="text-[9.5px] text-slate-400">
+                          {isTh
+                            ? `แก้ไขค่า Error และ Uncertainty ในแต่ละช่วงวัดที่กำหนดไว้ (เกณฑ์ Spec: ±${editCalModalItem.spec})`
+                            : `Edit Actual Error and Uncertainty for each defined measurement range (Spec: ±${editCalModalItem.spec})`}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-cyan-950/80 text-cyan-300 border border-cyan-800/80">
+                      {editCalFormData.rangeResults.length} {isTh ? 'ช่วงวัด' : 'Range(s)'}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    {editCalFormData.rangeResults.map((rangeRow, idx) => {
+                      const errVal = parseFloat(rangeRow.actualError);
+                      const hasErr = rangeRow.actualError !== '' && !isNaN(errVal);
+                      const rowPass = hasErr && Math.abs(errVal) <= editCalModalItem.spec;
+
+                      return (
+                        <div
+                          key={`${rangeRow.rangeId}-${idx}`}
+                          className={`p-2.5 rounded-xl border grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center transition ${
+                            hasErr
+                              ? rowPass
+                                ? 'bg-slate-900/90 border-emerald-800/60'
+                                : 'bg-rose-950/20 border-rose-800/70'
+                              : 'bg-slate-900/80 border-slate-800'
+                          }`}
+                        >
+                          <div className="sm:col-span-4 flex items-center gap-2 min-w-0">
+                            <span className="w-5 h-5 shrink-0 rounded-full bg-indigo-950 border border-indigo-800 text-indigo-300 text-[10px] font-mono font-bold flex items-center justify-center">
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <span className="text-[9px] text-slate-500 font-bold uppercase block leading-none">
+                                {isTh ? `ช่วงที่ ${idx + 1}` : `Range ${idx + 1}`}
+                              </span>
+                              <span className="text-xs font-mono font-bold text-cyan-300 truncate block" title={rangeRow.rangeLabel}>
+                                {rangeRow.rangeLabel}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="sm:col-span-3">
+                            <label className="text-[9px] text-slate-400 font-bold uppercase block mb-0.5">
+                              Error (±) *
+                            </label>
+                            <div className="relative">
+                              <span className="absolute left-2.5 top-1.5 text-slate-500 font-bold">±</span>
+                              <input
+                                type="number"
+                                step="0.0001"
+                                required
+                                value={rangeRow.actualError}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setEditCalFormData(prev => ({
+                                    ...prev,
+                                    rangeResults: prev.rangeResults.map((r, i) =>
+                                      i === idx ? { ...r, actualError: val } : r
+                                    )
+                                  }));
+                                }}
+                                placeholder="0.005"
+                                className={`w-full bg-slate-950 border rounded-lg pl-6 pr-2 py-1.5 text-xs font-mono font-bold focus:outline-none ${
+                                  hasErr && !rowPass
+                                    ? 'border-rose-700 text-rose-300 focus:border-rose-500'
+                                    : 'border-slate-800 text-cyan-300 focus:border-cyan-500'
+                                }`}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="sm:col-span-3">
+                            <label className="text-[9px] text-slate-400 font-bold uppercase block mb-0.5">
+                              Uncertainty (±)
+                            </label>
+                            <div className="relative">
+                              <span className="absolute left-2.5 top-1.5 text-slate-500 font-bold">±</span>
+                              <input
+                                type="number"
+                                step="0.0001"
+                                value={rangeRow.uncertainty}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setEditCalFormData(prev => ({
+                                    ...prev,
+                                    rangeResults: prev.rangeResults.map((r, i) =>
+                                      i === idx ? { ...r, uncertainty: val } : r
+                                    )
+                                  }));
+                                }}
+                                placeholder="0.001"
+                                className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-6 pr-2 py-1.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-cyan-500"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="sm:col-span-2 flex sm:justify-end">
+                            {hasErr ? (
+                              <span className={`px-2 py-1 rounded-lg text-[10px] font-bold border whitespace-nowrap ${
+                                rowPass
+                                  ? 'bg-emerald-950 text-emerald-300 border-emerald-800'
+                                  : 'bg-rose-950 text-rose-300 border-rose-800'
+                              }`}>
+                                {rowPass ? '✓ PASS' : '✕ FAIL'}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-slate-500 font-mono whitespace-nowrap">
+                                {isTh ? 'รอผล' : 'Pending'}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Summary of Max Error & Uncertainty */}
+                  <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                    <div className="flex flex-wrap items-center gap-3 font-mono">
+                      <span className="text-slate-400">
+                        {isTh ? 'Max Error:' : 'Max Error:'}{' '}
+                        <b className={editSummary.hasAnyError ? (editSummary.failCount > 0 ? 'text-rose-400' : 'text-emerald-400') : 'text-slate-500'}>
+                          {editSummary.hasAnyError && !isNaN(editSummary.maxError) ? `±${editSummary.maxError}` : '-'}
+                        </b>
+                      </span>
+                      <span className="text-slate-400">
+                        {isTh ? 'Max Uncertainty:' : 'Max Uncertainty:'}{' '}
+                        <b className="text-slate-200">
+                          {!isNaN(editSummary.maxUncertainty) ? `±${editSummary.maxUncertainty}` : '-'}
+                        </b>
+                      </span>
+                    </div>
+                    <span className="text-[9.5px] text-slate-500">
+                      {isTh ? 'เกณฑ์ผ่าน: ทุกช่วงวัดต้องมี |Error| ≤ Spec' : 'Rule: All ranges must meet |Error| ≤ Spec'}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">ผู้ตรวจสอบ / เจ้าหน้าที่</label>
+                  <input
+                    type="text"
+                    required
+                    list="qa-inspector-list"
+                    value={editCalFormData.officer}
+                    onChange={(e) => setEditCalFormData(prev => ({ ...prev, officer: e.target.value }))}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">หมายเหตุ / เหตุผลการแก้ไข</label>
+                  <textarea
+                    rows={2}
+                    value={editCalFormData.note}
+                    onChange={(e) => setEditCalFormData(prev => ({ ...prev, note: e.target.value }))}
+                    placeholder="เช่น แก้ไขเนื่องจากคีย์ค่า Error ผิดพลาด..."
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => { setEditCalModalItem(null); setTargetHistoryId(null); }}
+                    className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl transition"
+                  >
+                    {isTh ? 'ยกเลิก' : 'Cancel'}
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-6 py-2 bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold rounded-xl transition shadow-lg shadow-cyan-600/20 active:scale-95"
+                  >
+                    {isTh ? 'บันทึกการแก้ไข' : 'Save Changes'}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* 3. Repair Entry Modal */}
       {repairModalItem && (
@@ -2912,12 +3497,59 @@ export const MetrologyCalibrationApp: React.FC<MetrologyCalibrationAppProps> = (
                     </div>
 
                     {log.type === 'CALIBRATION' && (
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] text-slate-300">
-                        <div><span className="text-slate-500 block text-[9px]">ERROR:</span> ±{log.error}</div>
-                        <div><span className="text-slate-500 block text-[9px]">UNCERTAINTY:</span> ±{log.uncertainty || '0'}</div>
-                        <div><span className="text-slate-500 block text-[9px]">CERT NO:</span> {log.certNo || '-'}</div>
-                        <div><span className="text-slate-500 block text-[9px]">LAB:</span> {log.lab || '-'}</div>
-                        <div><span className="text-slate-500 block text-[9px]">OFFICER:</span> {log.officer || '-'}</div>
+                      <div className="space-y-2.5">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] text-slate-300">
+                          <div><span className="text-slate-500 block text-[9px]">{log.rangeResults && log.rangeResults.length > 1 ? 'MAX ERROR:' : 'ERROR:'}</span> ±{log.error}</div>
+                          <div><span className="text-slate-500 block text-[9px]">{log.rangeResults && log.rangeResults.length > 1 ? 'MAX UNCERTAINTY:' : 'UNCERTAINTY:'}</span> ±{log.uncertainty || '0'}</div>
+                          <div><span className="text-slate-500 block text-[9px]">CERT NO:</span> {log.certNo || '-'}</div>
+                          <div><span className="text-slate-500 block text-[9px]">LAB:</span> {log.lab || '-'}</div>
+                          <div><span className="text-slate-500 block text-[9px]">OFFICER:</span> {log.officer || '-'}</div>
+                        </div>
+
+                        {log.rangeResults && log.rangeResults.length > 0 && (
+                          <div className="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden">
+                            <div className="px-3 py-1.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between text-[10px]">
+                              <span className="font-bold text-cyan-300 flex items-center gap-1.5">
+                                <Ruler className="w-3 h-3" />
+                                {isTh ? `ผลสอบเทียบแยกตามช่วงการวัด (${log.rangeResults.length} ช่วง)` : `Results by Measurement Range (${log.rangeResults.length})`}
+                              </span>
+                            </div>
+                            <div className="overflow-x-auto">
+                              <table className="w-full text-[10.5px]">
+                                <thead className="text-[9px] uppercase text-slate-500 border-b border-slate-800/80 bg-slate-950/50">
+                                  <tr>
+                                    <th className="px-2.5 py-1.5 text-left font-bold">#</th>
+                                    <th className="px-2.5 py-1.5 text-left font-bold">{isTh ? 'ช่วงการวัด' : 'Range'}</th>
+                                    <th className="px-2.5 py-1.5 text-right font-bold">Error</th>
+                                    <th className="px-2.5 py-1.5 text-right font-bold">Uncertainty</th>
+                                    <th className="px-2.5 py-1.5 text-center font-bold">{isTh ? 'ผล' : 'Result'}</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-800/60 font-mono">
+                                  {log.rangeResults.map((rr, rIdx) => (
+                                    <tr key={rIdx}>
+                                      <td className="px-2.5 py-1.5 text-slate-500">{rIdx + 1}</td>
+                                      <td className="px-2.5 py-1.5 text-cyan-300 font-bold">{rr.rangeLabel}</td>
+                                      <td className="px-2.5 py-1.5 text-right text-slate-200">±{rr.error}</td>
+                                      <td className="px-2.5 py-1.5 text-right text-slate-400">
+                                        {rr.uncertainty !== undefined ? `±${rr.uncertainty}` : '-'}
+                                      </td>
+                                      <td className="px-2.5 py-1.5 text-center font-sans">
+                                        <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold border ${
+                                          rr.result === 'PASS'
+                                            ? 'bg-emerald-950 text-emerald-300 border-emerald-800'
+                                            : 'bg-rose-950 text-rose-300 border-rose-800'
+                                        }`}>
+                                          {rr.result}
+                                        </span>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
 
